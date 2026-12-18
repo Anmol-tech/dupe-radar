@@ -1,0 +1,72 @@
+name: 'dejaview'
+description: 'Flags duplicate pull requests and issues. Cheap rules first, an optional fast model second; comments only when confident.'
+author: 'dejaview contributors'
+branding:
+  icon: 'copy'
+  color: 'purple'
+
+inputs:
+  github-token:
+    description: 'Token used to read PRs/issues and to comment or label. The default workflow token is enough.'
+    default: ${{ github.token }}
+  provider:
+    description: 'Decision model: none (rules only), openai, anthropic, gemini or ollama. Model providers arrive in v0.2; until then everything runs rules-only.'
+    default: 'none'
+  model:
+    description: 'Model name for the provider. Leave empty for the provider default.'
+    default: ''
+  api-key:
+    description: 'API key for the provider, from a repository secret. Not needed for provider "none" or "ollama".'
+    default: ''
+  ollama-url:
+    description: 'Base URL of an Ollama server (provider "ollama").'
+    default: 'http://localhost:11434'
+  threshold:
+    description: 'Confidence (0-1) needed before dejaview comments or labels.'
+    default: '0.85'
+  shortlist-threshold:
+    description: 'Rules score (0-1) a pair needs to be considered at all.'
+    default: '0.45'
+  mode:
+    description: 'What to do on a confident match: comment, label, both, or dry-run (log only).'
+    default: 'comment'
+  label:
+    description: 'Label added in label/both mode.'
+    default: 'possible-duplicate'
+  ignore-label:
+    description: 'Items with this label are never flagged and never used as a match.'
+    default: 'not-a-duplicate'
+  signals:
+    description: 'Comma-separated signals to use: linked-issue, title, files, body. Default: all.'
+    default: ''
+  ignore-paths:
+    description: 'Extra glob patterns (comma or newline separated) of changed files to ignore when comparing PRs.'
+    default: ''
+  use-default-ignore-paths:
+    description: 'Also ignore lockfiles and changelogs (recommended).'
+    default: 'true'
+  skip-authors:
+    description: 'Comma-separated logins whose items are never checked. Default: dependabot[bot], renovate[bot], github-actions[bot].'
+    default: ''
+  max-items:
+    description: 'Maximum number of open PRs/issues fetched as comparison candidates (newest first).'
+    default: '1000'
+  max-matches:
+    description: 'Maximum matches listed in one comment.'
+    default: '3'
+  max-model-calls:
+    description: 'Cost cap: maximum decision-model calls per run.'
+    default: '10'
+  backlog-comment:
+    description: 'On schedule/workflow_dispatch runs, also comment on backlog items (default: only write the job summary).'
+    default: 'false'
+
+outputs:
+  matches:
+    description: 'JSON array of confident matches: [{number, other, verdict, confidence, reason}].'
+  count:
+    description: 'Number of confident matches.'
+
+runs:
+  using: 'node24'
+  main: 'dist/index.js'

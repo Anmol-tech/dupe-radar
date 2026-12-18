@@ -1,0 +1,30 @@
+# Copy to .github/workflows/dejaview.yml in your repository.
+name: dejaview
+on:
+  # pull_request_target (not pull_request) so it can comment on PRs from forks.
+  # Safe here: dejaview never checks out or runs the PR's code; it only reads metadata through the API.
+  pull_request_target:
+    types: [opened, reopened, edited, synchronize]
+  issues:
+    types: [opened, reopened, edited]
+  workflow_dispatch: # "Run workflow" button: scan the existing backlog (job summary only)
+  # schedule:
+  #   - cron: '0 6 * * 1'
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: dejaview-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
+  cancel-in-progress: true
+
+jobs:
+  dejaview:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: OWNER/dejaview@v1
+        with:
+          mode: comment # comment | label | both | dry-run
+          threshold: '0.85'

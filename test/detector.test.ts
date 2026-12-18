@@ -1,0 +1,98 @@
+import { describe, expect, it } from 'vitest';
+import { defaultConfig } from '../src/config.js';
+import { Detector } from '../src/rules/detector.js';
+import type { Item } from '../src/types.js';
+import { item } from './helpers.js';
+
+/** 30 unrelated PRs that all touch the same hot file, like a busy repo. */
+function noise(start: number): Item[] {
+  const topics = ['router', 'parser', 'logger', 'theme', 'auth', 'billing', 'search', 'upload', 'emoji', 'locale'];
+  return Array.from({ length: 30 }, (_, i) =>
+    item({
+      number: start + i,
+      title: `Improve ${topics[i % 10]} handling in module ${i}`,
+      files: ['src/index.ts', `src/${topics[i % 10]}/m${i}.ts`],
+    }),
+  );
+}
+
+const cfg = (over: Partial<ReturnType<typeof defaultConfig>> = {}) => ({ ...defaultConfig(), ...over });
+
+describe('Detector', () => {
+  it('flags two PRs that close the same issue and touch the same rare files', () => {
+    const a = item({ number: 1, title: 'Fix crash when config file is empty', body: 'Fixes #99', files: ['src/config/load.ts', 'src/index.ts'] });
+    const pool = [a, ...noise(100)];
+    const b = item({ number: 200, title: 'Handle empty config file without crashing', body: 'Closes #99', files: ['src/config/load.ts'] });
+    pool.push(b);
+    const d = new Detector(pool, cfg());
+    const m = d.detect(b);
+    expect(m.map((x) => x.candidate.other.number)).toEqual([1]);
+    expect(m[0]!.verdict.reason).toMatch(/^Both close #99/);
+    expect(m[0]!.verdict.source).toBe('rules');
+  });
+
+  it('does not flag PRs that only share a hot file', () => {
+    const pool = noise(100);
+    const d = new Detector(pool, cfg());
+    expect(d.scanAll()).toEqual([]);
+  });
+
+  it('only ever compares against older items', () => {
+    const old = item({ number: 1, title: 'Add dark mode toggle to settings page', files: ['src/settings/theme.ts'] });
+    const neu = item({ number: 2, title: 'Add dark mode toggle to settings page', files: ['src/settings/theme.ts'] });
+    const d = new Detector([old, neu], cfg());
+    expect(d.detect(old)).toEqual([]);
+    expect(d.detect(neu).map((m) => m.candidate.other.number)).toEqual([1]);
+  });
+
+  it('skips pairs the author already linked', () => {
+    const a = item({ number: 1, title: 'Add dark mode toggle to settings page', files: ['src/settings/theme.ts'] });
+    const b = item({ number: 2, title: 'Add dark mode toggle to settings page', body: 'Alternative to #1', files: ['src/settings/theme.ts'] });
+    const d = new Detector([a, b], cfg());
+    expect(d.eligibility(b, a)).toBe('already linked');
+    expect(d.detect(b)).toEqual([]);
+  });
+
+  it('ignores lockfile-only overlap', () => {
+    const a = item({ number: 1, title: 'Bump left-pad', files: ['package-lock.json', 'package.json'] });
+    const b = item({ number: 2, title: 'Add retry to uploader', files: ['package-lock.json', 'src/upload.ts'] });
+    const d = new Detector([a, b], cfg());
+    expect(d.score(b, a).signals.find((s) => s.name === 'files')).toBeUndefined();
+  });
+
+  it('respects ignore label, skipped authors, and disabled signals', () => {
+    const a = item({ number: 1, title: 'Add dark mode toggle to settings page', body: 'Fixes #9', files: ['src/settings/theme.ts'] });
+    const b = item({ number: 2, title: 'Add dark mode toggle to settings page', body: 'Fixes #9', files: ['src/settings/theme.ts'] });
+    expect(new Detector([a, b], cfg()).detect(b)).toHaveLength(1);
+    expect(new Detector([a, { ...b, labels: ['not-a-duplicate'] }], cfg()).detect({ ...b, labels: ['not-a-duplicate'] })).toEqual([]);
+    expect(new Detector([{ ...a, author: 'dependabot[bot]' }, b], cfg()).detect(b)).toEqual([]);
+    const titleOnly = new Detector([a, b], cfg({ signals: ['title'] }));
+    expect(titleOnly.score(b, a).signals.map((s) => s.name)).toEqual(['title']);
+  });
+
+  it('does not flag on a similar title alone (needs corroboration)', () => {
+    const a = item({ number: 1, title: 'Add dark mode toggle to settings page', files: ['src/settings/theme.ts'] });
+    const b = item({ number: 2, title: 'Add dark mode toggle to settings page', files: ['src/billing/invoice.ts'] });
+    const d = new Detector([a, b], cfg());
+    const [c] = d.candidates(b);
+    expect(c).toBeDefined();
+    expect(d.rulesVerdict(c!).verdict).toBe('overlaps');
+    expect(d.detect(b)).toEqual([]);
+  });
+
+  it('compares issues with issues using title and description', () => {
+    const body = 'When I upload a PNG larger than 10 MB the progress bar freezes at 99 percent and the request times out.';
+    const a = item({ kind: 'issue', number: 1, title: 'Large PNG upload hangs at 99%', body });
+    const b = item({ kind: 'issue', number: 2, title: 'Upload of large PNG hangs at 99 percent', body: `${body} Happens in Firefox too.` });
+    const pr = item({ number: 3, title: 'Upload of large PNG hangs at 99 percent', body });
+    const d = new Detector([a, b, pr], cfg());
+    expect(d.detect(b).map((m) => m.candidate.other.number)).toEqual([1]);
+    expect(d.eligibility(pr, a)).toBe('different kinds');
+  });
+
+  it('caps matches per target', () => {
+    const pool = [1, 2, 3, 4, 5].map((n) => item({ number: n, title: 'Fix crash on empty config file', body: 'Fixes #99', files: ['src/config/load.ts'] }));
+    const d = new Detector(pool, cfg({ maxMatches: 2 }));
+    expect(d.detect(pool[4]!)).toHaveLength(2);
+  });
+});
