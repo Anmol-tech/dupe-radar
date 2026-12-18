@@ -20,6 +20,15 @@ const FLOOR: Record<SignalName, number> = {
 };
 
 const MIN_BODY_TOKENS = 5;
+/** A description line found in at least this share of the pool (and in 3+ items) is template text. */
+const TEMPLATE_LINE_SHARE = 0.05;
+/**
+ * PRs that both change files but share none of them are usually the same idea in different places
+ * (e.g. the Linux and the Windows version of a fix): related, not duplicates. Their score is scaled
+ * down so title and description alone cannot reach "duplicate". Pairs that close the same issue are
+ * exempt: competing fixes for one issue are duplicates even when they touch different files.
+ */
+export const DISJOINT_FILES_FACTOR = 0.75;
 /** How many shortlisted candidates per target are kept (and, later, may go to the model). */
 const MAX_CANDIDATES = 10;
 
@@ -46,6 +55,7 @@ export class Detector {
   private readonly keepPath: (p: string) => boolean;
   private readonly enabled: Set<SignalName>;
   private readonly skipAuthors: Set<string>;
+  private readonly templateLines = new Set<string>();
 
   constructor(
     private readonly pool: Item[],
@@ -54,6 +64,7 @@ export class Detector {
     this.keepPath = pathFilter(config.ignorePaths);
     this.enabled = new Set(config.signals);
     this.skipAuthors = new Set(config.skipAuthors.map((a) => a.toLowerCase()));
+    this.learnTemplate();
     // IDF is computed over the whole pool first, then vectors are built against it.
     for (const it of pool) this.index(it);
   }
@@ -62,8 +73,27 @@ export class Detector {
     return `${it.kind}#${it.number}`;
   }
 
+  /** Lines that recur across many descriptions (issue forms, PR templates, bot reports). */
+  private learnTemplate(): void {
+    const df = new Map<string, number>();
+    for (const it of this.pool) {
+      for (const l of new Set(bodyLines(it.body))) df.set(l, (df.get(l) ?? 0) + 1);
+    }
+    const min = Math.max(3, Math.ceil(this.pool.length * TEMPLATE_LINE_SHARE));
+    for (const [l, n] of df) if (n >= min) this.templateLines.add(l);
+  }
+
+  /** Description with PR-template noise and pool-wide template lines removed. */
+  private body(it: Item): string {
+    if (!this.templateLines.size) return cleanBody(it.body);
+    return cleanBody(it.body)
+      .split('\n')
+      .filter((l) => !this.templateLines.has(lineKey(l)))
+      .join('\n');
+  }
+
   private index(it: Item): void {
-    this.textIdf.add(tokenize(`${it.title}\n${cleanBody(it.body)}`));
+    this.textIdf.add(tokenize(`${it.title}\n${this.body(it)}`));
     if (it.kind === 'pr') this.fileIdf.add(it.files.filter(this.keepPath));
   }
 
@@ -71,7 +101,7 @@ export class Detector {
     const k = this.key(it);
     let p = this.prepared.get(k);
     if (!p) {
-      const bodyTokens = tokenize(cleanBody(it.body));
+      const bodyTokens = tokenize(this.body(it));
       p = {
         item: it,
         title: tfidf(tokenize(it.title), this.textIdf),
@@ -123,8 +153,10 @@ export class Detector {
       if (s >= FLOOR.title) signals.push({ name: 'title', score: s, detail: `titles are ${pct(s)} similar` });
     }
 
+    let disjointFiles = false;
     if (this.enabled.has('files') && target.kind === 'pr' && a.files.length && b.files.length) {
       const j = weightedJaccard(a.files, b.files, this.fileIdf);
+      disjointFiles = j.shared.length === 0;
       const s = (j.score + j.containment) / 2;
       if (s >= FLOOR.files) {
         signals.push({
@@ -143,7 +175,14 @@ export class Detector {
     const w = WEIGHTS[target.kind];
     const miss = signals.reduce((m, s) => m * (1 - w[s.name] * s.score), 1);
     signals.sort((x, y) => w[y.name] * y.score - w[x.name] * x.score);
-    return { target, other, signals, score: 1 - miss };
+    let score = 1 - miss;
+    const penalties: string[] = [];
+    const closeSameIssue = signals.some((s) => s.name === 'linked-issue' && s.score === 1);
+    if (disjointFiles && !closeSameIssue) {
+      score *= DISJOINT_FILES_FACTOR;
+      penalties.push('but they change no files in common');
+    }
+    return { target, other, signals, penalties, score };
   }
 
   /** Shortlist: older eligible items whose rules score clears the shortlist threshold, best first. */
@@ -161,7 +200,10 @@ export class Detector {
   /** Rules-only verdict: the combined score is the confidence. */
   rulesVerdict(c: Candidate): Verdict {
     const verdict = c.score >= this.config.threshold ? 'duplicate' : c.score >= this.config.shortlistThreshold ? 'overlaps' : 'different';
-    const reason = c.signals.length ? capitalize(c.signals.map((s) => s.detail).join('; ')) + '.' : 'No shared signals.';
+    const parts = c.signals.map((s) => s.detail).join('; ');
+    const reason = c.signals.length
+      ? `${capitalize(parts)}${c.penalties.length ? `, ${c.penalties.join(', ')}` : ''}.`
+      : 'No shared signals.';
     return { verdict, confidence: round(c.score), reason, source: 'rules' };
   }
 
@@ -177,6 +219,15 @@ export class Detector {
   scanAll(): Match[] {
     return this.pool.flatMap((t) => this.detect(t));
   }
+}
+
+/** Normalised description lines, for spotting template text: lowercase, digits and spacing collapsed. */
+function bodyLines(body: string): string[] {
+  return cleanBody(body).split('\n').map(lineKey).filter((l) => l.length >= 12);
+}
+
+function lineKey(line: string): string {
+  return line.toLowerCase().replace(/\d+/g, '0').replace(/\s+/g, ' ').trim();
 }
 
 function refs(ns: number[]): string {

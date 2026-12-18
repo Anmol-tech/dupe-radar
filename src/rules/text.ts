@@ -27,12 +27,15 @@ export function stem(w: string): string {
 
 /** Lowercase word tokens: splits camelCase and snake/kebab/path separators, drops stopwords and numbers. */
 export function tokenize(text: string): string[] {
+  // Version-like numbers ("2026.12.14", "v1.2.3", "3.11") are kept as single tokens: reports about
+  // different versions must not look identical. Plain numbers (issue refs, counts) are still dropped.
+  const versions = [...text.matchAll(/(?<![\w.])v?(\d+(?:\.\d+){1,3})(?![\w.]*\d)/gi)].map((m) => `v${m[1]}`);
   const words = text
     .replace(/([a-z])([A-Z])/g, '$1 $2')
     .toLowerCase()
     .split(/[^a-z0-9]+/)
     .filter((w) => w.length > 1 && !/^\d+$/.test(w) && !STOP.has(w));
-  return words.map(stem).filter((w) => !STOP.has(w));
+  return [...words.map(stem).filter((w) => !STOP.has(w)), ...versions];
 }
 
 /** Remove PR-template noise from a body: HTML comments, code, checklists, headings, URLs, images. */

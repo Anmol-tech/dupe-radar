@@ -12,6 +12,17 @@ describe('tokenize / stem', () => {
   });
 });
 
+describe('version tokens', () => {
+  it('keeps version-like numbers but still drops plain numbers', () => {
+    expect(tokenize('Update failure: requested (2026.12.14)')).toEqual(['failur', 'v2026.12.14']);
+    expect(tokenize('Crash on Python 3.11 and v1.2.3, see #123')).toEqual(expect.arrayContaining(['v3.11', 'v1.2.3']));
+    expect(tokenize('see #123 and 42 items')).toEqual(['see', 'item']);
+  });
+  it('does not take a prefix of a longer version', () => {
+    expect(tokenize('2026.12.14').filter((t) => t.startsWith('v'))).toEqual(['v2026.12.14']);
+  });
+});
+
 describe('cleanBody', () => {
   it('strips template noise', () => {
     const body = '## Checklist\n- [x] tests\n<!-- describe -->\nReal text here https://x.y/z\n> quoted';

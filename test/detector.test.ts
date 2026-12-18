@@ -90,6 +90,45 @@ describe('Detector', () => {
     expect(d.eligibility(pr, a)).toBe('different kinds');
   });
 
+  it('downgrades PRs with near-identical text but no files in common', () => {
+    const body = 'Accept rightctrl, rightalt and rightwin as aliases in the modifier parser so bindings work.';
+    const linux = item({ number: 1, title: 'fix(linux): support rightctrl, rightalt, and rightwin modifier aliases', body, files: ['clients/linux/keys.rs'] });
+    const win = item({ number: 2, title: 'fix(windows): support rightctrl, rightalt, and rightwin modifier aliases', body, files: ['clients/windows/keys.rs'] });
+    const d = new Detector([linux, win], cfg());
+    const c = d.score(win, linux);
+    expect(c.penalties).toEqual(['but they change no files in common']);
+    expect(d.rulesVerdict(c).reason).toMatch(/but they change no files in common\.$/);
+    expect(d.detect(win)).toEqual([]);
+  });
+
+  it('keeps competing fixes for the same issue even when they touch different files', () => {
+    const a = item({ number: 1, title: 'Fix crash when the config file is empty', body: 'Fixes #99', files: ['src/config/load.ts'] });
+    const b = item({ number: 2, title: 'Fix crash when the config file is empty', body: 'Fixes #99', files: ['src/cli/main.ts'] });
+    const d = new Detector([a, b], cfg());
+    expect(d.score(b, a).penalties).toEqual([]);
+    expect(d.detect(b)).toHaveLength(1);
+  });
+
+  it('tells apart template-generated reports for different versions', () => {
+    const report = (v: string, err: string) =>
+      [
+        'This report was generated automatically by the updater.',
+        `Requested version: ${v}`,
+        'Platform: macOS arm64, channel stable, installer pkg',
+        'Please attach the updater log from the support folder.',
+        `Error: ${err}`,
+      ].join('\n');
+    const filler = Array.from({ length: 6 }, (_, i) =>
+      item({ kind: 'issue', number: 100 + i, title: `Update failure: requested (2026.11.${i})`, body: report(`2026.11.${i}`, `disk ${i} full`) }),
+    );
+    const v1 = item({ kind: 'issue', number: 1, title: 'Update failure: requested (2026.12.1)', body: report('2026.12.1', 'signature check failed for the downloaded bundle') });
+    const v1again = item({ kind: 'issue', number: 2, title: 'Update failure: requested (2026.12.1)', body: report('2026.12.1', 'signature check failed for the downloaded bundle') });
+    const v14 = item({ kind: 'issue', number: 3, title: 'Update failure: requested (2026.12.14)', body: report('2026.12.14', 'timed out contacting the release server') });
+    const d = new Detector([...filler, v1, v1again, v14], cfg());
+    expect(d.detect(v1again).map((m) => m.candidate.other.number)).toEqual([1]);
+    expect(d.detect(v14)).toEqual([]);
+  });
+
   it('caps matches per target', () => {
     const pool = [1, 2, 3, 4, 5].map((n) => item({ number: n, title: 'Fix crash on empty config file', body: 'Fixes #99', files: ['src/config/load.ts'] }));
     const d = new Detector(pool, cfg({ maxMatches: 2 }));

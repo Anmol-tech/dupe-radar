@@ -36,6 +36,8 @@ export interface Candidate {
   target: Item;
   other: Item;
   signals: Signal[];
+  /** Reasons the score was scaled down, e.g. "but they change no files in common". */
+  penalties: string[];
   /** Combined rules score, 0..1. */
   score: number;
 }

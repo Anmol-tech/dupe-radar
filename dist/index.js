@@ -24138,8 +24138,9 @@ function stem(w) {
   return s;
 }
 function tokenize(text) {
+  const versions = [...text.matchAll(/(?<![\w.])v?(\d+(?:\.\d+){1,3})(?![\w.]*\d)/gi)].map((m) => `v${m[1]}`);
   const words = text.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !/^\d+$/.test(w) && !STOP.has(w));
-  return words.map(stem).filter((w) => !STOP.has(w));
+  return [...words.map(stem).filter((w) => !STOP.has(w)), ...versions];
 }
 function cleanBody(body) {
   return stripNonProse(body).replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/https?:\/\/\S+/g, " ").split("\n").filter((l) => !/^\s*(#{1,6}\s|[-*]\s*\[[ xX]\]|>\s)/.test(l)).join("\n").slice(0, 4e3);
@@ -24235,6 +24236,8 @@ var FLOOR = {
   body: 0.3
 };
 var MIN_BODY_TOKENS = 5;
+var TEMPLATE_LINE_SHARE = 0.05;
+var DISJOINT_FILES_FACTOR = 0.75;
 var MAX_CANDIDATES = 10;
 var pct = (x) => `${Math.round(x * 100)}%`;
 var Detector = class {
@@ -24244,6 +24247,7 @@ var Detector = class {
     this.keepPath = pathFilter(config.ignorePaths);
     this.enabled = new Set(config.signals);
     this.skipAuthors = new Set(config.skipAuthors.map((a) => a.toLowerCase()));
+    this.learnTemplate();
     for (const it of pool) this.index(it);
   }
   textIdf = new Idf();
@@ -24252,19 +24256,34 @@ var Detector = class {
   keepPath;
   enabled;
   skipAuthors;
+  templateLines = /* @__PURE__ */ new Set();
   key(it) {
     return `${it.kind}#${it.number}`;
   }
+  /** Lines that recur across many descriptions (issue forms, PR templates, bot reports). */
+  learnTemplate() {
+    const df = /* @__PURE__ */ new Map();
+    for (const it of this.pool) {
+      for (const l of new Set(bodyLines(it.body))) df.set(l, (df.get(l) ?? 0) + 1);
+    }
+    const min = Math.max(3, Math.ceil(this.pool.length * TEMPLATE_LINE_SHARE));
+    for (const [l, n] of df) if (n >= min) this.templateLines.add(l);
+  }
+  /** Description with PR-template noise and pool-wide template lines removed. */
+  body(it) {
+    if (!this.templateLines.size) return cleanBody(it.body);
+    return cleanBody(it.body).split("\n").filter((l) => !this.templateLines.has(lineKey(l))).join("\n");
+  }
   index(it) {
     this.textIdf.add(tokenize(`${it.title}
-${cleanBody(it.body)}`));
+${this.body(it)}`));
     if (it.kind === "pr") this.fileIdf.add(it.files.filter(this.keepPath));
   }
   prep(it) {
     const k = this.key(it);
     let p = this.prepared.get(k);
     if (!p) {
-      const bodyTokens = tokenize(cleanBody(it.body));
+      const bodyTokens = tokenize(this.body(it));
       p = {
         item: it,
         title: tfidf(tokenize(it.title), this.textIdf),
@@ -24310,8 +24329,10 @@ ${cleanBody(it.body)}`));
       const s = cosVec(a.title, b.title);
       if (s >= FLOOR.title) signals.push({ name: "title", score: s, detail: `titles are ${pct(s)} similar` });
     }
+    let disjointFiles = false;
     if (this.enabled.has("files") && target.kind === "pr" && a.files.length && b.files.length) {
       const j = weightedJaccard(a.files, b.files, this.fileIdf);
+      disjointFiles = j.shared.length === 0;
       const s = (j.score + j.containment) / 2;
       if (s >= FLOOR.files) {
         signals.push({
@@ -24328,7 +24349,14 @@ ${cleanBody(it.body)}`));
     const w = WEIGHTS[target.kind];
     const miss = signals.reduce((m, s) => m * (1 - w[s.name] * s.score), 1);
     signals.sort((x, y) => w[y.name] * y.score - w[x.name] * x.score);
-    return { target, other, signals, score: 1 - miss };
+    let score = 1 - miss;
+    const penalties = [];
+    const closeSameIssue = signals.some((s) => s.name === "linked-issue" && s.score === 1);
+    if (disjointFiles && !closeSameIssue) {
+      score *= DISJOINT_FILES_FACTOR;
+      penalties.push("but they change no files in common");
+    }
+    return { target, other, signals, penalties, score };
   }
   /** Shortlist: older eligible items whose rules score clears the shortlist threshold, best first. */
   candidates(target) {
@@ -24344,7 +24372,8 @@ ${cleanBody(it.body)}`));
   /** Rules-only verdict: the combined score is the confidence. */
   rulesVerdict(c) {
     const verdict = c.score >= this.config.threshold ? "duplicate" : c.score >= this.config.shortlistThreshold ? "overlaps" : "different";
-    const reason = c.signals.length ? capitalize(c.signals.map((s) => s.detail).join("; ")) + "." : "No shared signals.";
+    const parts = c.signals.map((s) => s.detail).join("; ");
+    const reason = c.signals.length ? `${capitalize(parts)}${c.penalties.length ? `, ${c.penalties.join(", ")}` : ""}.` : "No shared signals.";
     return { verdict, confidence: round(c.score), reason, source: "rules" };
   }
   /** Confident matches for one target, best first, at most `maxMatches`. */
@@ -24356,6 +24385,12 @@ ${cleanBody(it.body)}`));
     return this.pool.flatMap((t) => this.detect(t));
   }
 };
+function bodyLines(body) {
+  return cleanBody(body).split("\n").map(lineKey).filter((l) => l.length >= 12);
+}
+function lineKey(line) {
+  return line.toLowerCase().replace(/\d+/g, "0").replace(/\s+/g, " ").trim();
+}
 function refs(ns) {
   return ns.slice(0, 3).map((n) => `#${n}`).join(", ");
 }
