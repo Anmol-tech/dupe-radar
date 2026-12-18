@@ -1,21 +1,23 @@
 import type { Config } from '../config.js';
 import type { Candidate, Verdict } from '../types.js';
 import { VERDICT_SCHEMA, buildPrompt, parseVerdict } from './prompt.js';
+import { OPENAI_COMPATIBLE, type OpenAICompatiblePreset, type OutputMode, isOpenAICompatible } from './presets.js';
 import { type Fetch, type Judge, ProviderError, type ProviderOptions, postJson } from './types.js';
 
+/** Providers with their own API (the OpenAI-compatible ones are in presets.ts). */
 export const DEFAULT_MODELS = {
-  openai: 'gpt-5.4-nano',
   anthropic: 'claude-haiku-5-5',
   gemini: 'gemini-3.5-flash-lite',
   ollama: 'qwen2.5:3b',
 } as const;
 
 const DEFAULT_URLS = {
-  openai: 'https://api.openai.com/v1',
   anthropic: 'https://api.anthropic.com/v1',
   gemini: 'https://generativelanguage.googleapis.com/v1beta',
   ollama: 'http://localhost:11434',
 } as const;
+
+const OUTPUT_MODES: OutputMode[] = ['json_schema', 'json_object', 'none'];
 
 const trimSlash = (u: string) => u.replace(/\/+$/, '');
 
@@ -32,29 +34,67 @@ export class MockJudge implements Judge {
   }
 }
 
-/** OpenAI Chat Completions, or any OpenAI-compatible server (Azure, OpenRouter, Groq, vLLM) via base-url. */
-export class OpenAIJudge implements Judge {
-  readonly name = 'openai';
-  constructor(private readonly o: ProviderOptions) {}
+/**
+ * OpenAI Chat Completions and every server that speaks it: OpenRouter, Groq, Together, Mistral,
+ * DeepSeek, vLLM, LM Studio, llama.cpp, or any other via base-url.
+ * Structured output support varies, so on an HTTP 400 it steps down json_schema -> json_object -> none
+ * and remembers the mode that worked. The answer is parsed strictly either way.
+ */
+export class OpenAICompatibleJudge implements Judge {
+  private mode: OutputMode;
+  constructor(
+    readonly name: string,
+    private readonly o: ProviderOptions,
+    private readonly preset: OpenAICompatiblePreset,
+  ) {
+    this.mode = preset.output;
+  }
+
+  get outputMode(): OutputMode {
+    return this.mode;
+  }
+
+  private body(system: string, user: string): Record<string, unknown> {
+    const body: Record<string, unknown> = {
+      model: this.o.model,
+      messages: [
+        { role: 'system', content: system },
+        { role: 'user', content: user },
+      ],
+      [this.preset.maxTokensParam]: 2000,
+    };
+    if (this.preset.temperature0) body.temperature = 0;
+    if (this.mode === 'json_schema') {
+      body.response_format = { type: 'json_schema', json_schema: { name: 'verdict', strict: true, schema: VERDICT_SCHEMA } };
+    } else if (this.mode === 'json_object') {
+      body.response_format = { type: 'json_object' };
+    }
+    return body;
+  }
+
   async judge(c: Candidate): Promise<Verdict> {
     const { system, user } = buildPrompt(c);
-    const res = (await postJson(
-      `${trimSlash(this.o.baseUrl)}/chat/completions`,
-      { authorization: `Bearer ${this.o.apiKey}` },
-      {
-        model: this.o.model,
-        messages: [
-          { role: 'system', content: system },
-          { role: 'user', content: user },
-        ],
-        response_format: { type: 'json_schema', json_schema: { name: 'verdict', strict: true, schema: VERDICT_SCHEMA } },
-        max_completion_tokens: 2000,
-      },
-      { provider: this.name, timeoutMs: this.o.timeoutMs, fetch: this.o.fetch },
-    )) as { choices?: { message?: { content?: string | null; refusal?: string | null } }[] };
-    const msg = res.choices?.[0]?.message;
-    if (msg?.refusal) throw new ProviderError('openai: model refused');
-    return parseVerdict(msg?.content ?? '');
+    const headers: Record<string, string> = { ...this.preset.headers };
+    if (this.o.apiKey) headers.authorization = `Bearer ${this.o.apiKey}`;
+    for (;;) {
+      try {
+        const res = (await postJson(`${trimSlash(this.o.baseUrl)}/chat/completions`, headers, this.body(system, user), {
+          provider: this.name,
+          timeoutMs: this.o.timeoutMs ?? (this.preset.key === 'optional' ? 120_000 : 30_000),
+          fetch: this.o.fetch,
+        })) as { choices?: { message?: { content?: string | null; refusal?: string | null } }[] };
+        const msg = res.choices?.[0]?.message;
+        if (msg?.refusal) throw new ProviderError(`${this.name}: model refused`);
+        return parseVerdict(msg?.content ?? '');
+      } catch (e) {
+        const next = OUTPUT_MODES[OUTPUT_MODES.indexOf(this.mode) + 1];
+        if (e instanceof ProviderError && / HTTP 400 /.test(e.message) && next) {
+          this.mode = next; // server does not support this response_format; try a simpler one
+          continue;
+        }
+        throw e;
+      }
+    }
   }
 }
 
@@ -135,6 +175,19 @@ export function createJudge(config: Config, fetchImpl?: Fetch): Judge | null {
   const p = config.provider;
   if (p === 'none') return null;
   if (p === 'mock') return new MockJudge();
+
+  if (isOpenAICompatible(p)) {
+    const preset = OPENAI_COMPATIBLE[p];
+    const baseUrl = config.baseUrl || preset.url;
+    const model = config.model || preset.model;
+    if (!baseUrl) throw new Error(`Provider "${p}" needs base-url, e.g. https://your-server/v1.`);
+    if (!model) throw new Error(`Provider "${p}" (${preset.label}) needs a model: set the model input.`);
+    if (preset.key === 'required' && !config.apiKey) {
+      throw new Error(`Provider "${p}" (${preset.label}) needs an API key: pass api-key: \${{ secrets.YOUR_KEY }}.`);
+    }
+    return new OpenAICompatibleJudge(p, { model, apiKey: config.apiKey, baseUrl, fetch: fetchImpl }, preset);
+  }
+
   if (p !== 'ollama' && !config.apiKey) {
     throw new Error(`Provider "${p}" needs an API key: pass api-key: \${{ secrets.YOUR_KEY }}.`);
   }
@@ -145,8 +198,6 @@ export function createJudge(config: Config, fetchImpl?: Fetch): Judge | null {
     fetch: fetchImpl,
   };
   switch (p) {
-    case 'openai':
-      return new OpenAIJudge(opts);
     case 'anthropic':
       return new AnthropicJudge(opts);
     case 'gemini':

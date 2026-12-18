@@ -1,6 +1,7 @@
+import { PROVIDERS } from './providers/presets.js';
 import type { SignalName } from './types.js';
 
-export type Provider = 'none' | 'mock' | 'openai' | 'anthropic' | 'gemini' | 'ollama';
+export type Provider = (typeof PROVIDERS)[number];
 export type Mode = 'comment' | 'label' | 'both' | 'dry-run';
 
 export interface Config {
@@ -96,7 +97,7 @@ export function parseConfig(get: (name: string) => string): Config {
   const extraIgnore = get('use-default-ignore-paths').trim().toLowerCase() !== 'false';
   const skipAuthors = get('skip-authors');
   return {
-    provider: oneOf('provider', get('provider'), ['none', 'mock', 'openai', 'anthropic', 'gemini', 'ollama'] as const, d.provider),
+    provider: oneOf('provider', get('provider'), PROVIDERS, d.provider),
     model: get('model').trim(),
     apiKey: get('api-key').trim(),
     baseUrl: get('base-url').trim(),

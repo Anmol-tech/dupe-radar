@@ -23912,6 +23912,48 @@ function renderComment(target, matches, ignoreLabel) {
   return lines.join("\n");
 }
 
+// src/providers/presets.ts
+var hosted = (label, url, model, output, extra = {}) => ({
+  url,
+  key: "required",
+  model,
+  output,
+  maxTokensParam: "max_tokens",
+  temperature0: true,
+  label,
+  ...extra
+});
+var selfHosted = (label, url, model) => ({
+  url,
+  key: "optional",
+  model,
+  output: "json_schema",
+  maxTokensParam: "max_tokens",
+  temperature0: true,
+  label
+});
+var OPENAI_COMPATIBLE = {
+  openai: hosted("OpenAI", "https://api.openai.com/v1", "gpt-5.4-nano", "json_schema", {
+    maxTokensParam: "max_completion_tokens",
+    temperature0: false
+  }),
+  openrouter: hosted("OpenRouter", "https://openrouter.ai/api/v1", null, "json_schema", {
+    headers: { "X-Title": "dejaview" }
+  }),
+  groq: hosted("Groq", "https://api.groq.com/openai/v1", null, "json_object"),
+  together: hosted("Together AI", "https://api.together.xyz/v1", null, "json_object"),
+  mistral: hosted("Mistral", "https://api.mistral.ai/v1", "mistral-small-latest", "json_object"),
+  deepseek: hosted("DeepSeek", "https://api.deepseek.com/v1", "deepseek-chat", "json_object"),
+  vllm: selfHosted("vLLM", "http://localhost:8000/v1", null),
+  lmstudio: selfHosted("LM Studio", "http://localhost:1234/v1", null),
+  llamacpp: selfHosted("llama.cpp server", "http://localhost:8080/v1", "default"),
+  "openai-compatible": selfHosted("OpenAI-compatible server", null, null)
+};
+var PROVIDERS = ["none", "mock", "anthropic", "gemini", "ollama", ...Object.keys(OPENAI_COMPATIBLE)];
+function isOpenAICompatible(p) {
+  return Object.hasOwn(OPENAI_COMPATIBLE, p);
+}
+
 // src/config.ts
 var ALL_SIGNALS = ["linked-issue", "title", "files", "body"];
 var DEFAULT_IGNORE_PATHS = [
@@ -23984,7 +24026,7 @@ function parseConfig(get) {
   const extraIgnore = get("use-default-ignore-paths").trim().toLowerCase() !== "false";
   const skipAuthors = get("skip-authors");
   return {
-    provider: oneOf("provider", get("provider"), ["none", "mock", "openai", "anthropic", "gemini", "ollama"], d.provider),
+    provider: oneOf("provider", get("provider"), PROVIDERS, d.provider),
     model: get("model").trim(),
     apiKey: get("api-key").trim(),
     baseUrl: get("base-url").trim(),
@@ -24164,17 +24206,16 @@ function parseVerdict(text) {
 
 // src/providers/index.ts
 var DEFAULT_MODELS = {
-  openai: "gpt-5.4-nano",
   anthropic: "claude-haiku-5-5",
   gemini: "gemini-3.5-flash-lite",
   ollama: "qwen2.5:3b"
 };
 var DEFAULT_URLS = {
-  openai: "https://api.openai.com/v1",
   anthropic: "https://api.anthropic.com/v1",
   gemini: "https://generativelanguage.googleapis.com/v1beta",
   ollama: "http://localhost:11434"
 };
+var OUTPUT_MODES = ["json_schema", "json_object", "none"];
 var trimSlash = (u) => u.replace(/\/+$/, "");
 var MockJudge = class {
   constructor(answer) {
@@ -24189,30 +24230,57 @@ var MockJudge = class {
     return { verdict, confidence: c.score, reason: `Mock verdict from rules score ${c.score.toFixed(2)}.`, source: "model" };
   }
 };
-var OpenAIJudge = class {
-  constructor(o) {
+var OpenAICompatibleJudge = class {
+  constructor(name, o, preset) {
+    this.name = name;
     this.o = o;
+    this.preset = preset;
+    this.mode = preset.output;
   }
-  name = "openai";
+  mode;
+  get outputMode() {
+    return this.mode;
+  }
+  body(system, user) {
+    const body = {
+      model: this.o.model,
+      messages: [
+        { role: "system", content: system },
+        { role: "user", content: user }
+      ],
+      [this.preset.maxTokensParam]: 2e3
+    };
+    if (this.preset.temperature0) body.temperature = 0;
+    if (this.mode === "json_schema") {
+      body.response_format = { type: "json_schema", json_schema: { name: "verdict", strict: true, schema: VERDICT_SCHEMA } };
+    } else if (this.mode === "json_object") {
+      body.response_format = { type: "json_object" };
+    }
+    return body;
+  }
   async judge(c) {
     const { system, user } = buildPrompt(c);
-    const res = await postJson(
-      `${trimSlash(this.o.baseUrl)}/chat/completions`,
-      { authorization: `Bearer ${this.o.apiKey}` },
-      {
-        model: this.o.model,
-        messages: [
-          { role: "system", content: system },
-          { role: "user", content: user }
-        ],
-        response_format: { type: "json_schema", json_schema: { name: "verdict", strict: true, schema: VERDICT_SCHEMA } },
-        max_completion_tokens: 2e3
-      },
-      { provider: this.name, timeoutMs: this.o.timeoutMs, fetch: this.o.fetch }
-    );
-    const msg = res.choices?.[0]?.message;
-    if (msg?.refusal) throw new ProviderError("openai: model refused");
-    return parseVerdict(msg?.content ?? "");
+    const headers = { ...this.preset.headers };
+    if (this.o.apiKey) headers.authorization = `Bearer ${this.o.apiKey}`;
+    for (; ; ) {
+      try {
+        const res = await postJson(`${trimSlash(this.o.baseUrl)}/chat/completions`, headers, this.body(system, user), {
+          provider: this.name,
+          timeoutMs: this.o.timeoutMs ?? (this.preset.key === "optional" ? 12e4 : 3e4),
+          fetch: this.o.fetch
+        });
+        const msg = res.choices?.[0]?.message;
+        if (msg?.refusal) throw new ProviderError(`${this.name}: model refused`);
+        return parseVerdict(msg?.content ?? "");
+      } catch (e) {
+        const next = OUTPUT_MODES[OUTPUT_MODES.indexOf(this.mode) + 1];
+        if (e instanceof ProviderError && / HTTP 400 /.test(e.message) && next) {
+          this.mode = next;
+          continue;
+        }
+        throw e;
+      }
+    }
   }
 };
 var AnthropicJudge = class {
@@ -24293,6 +24361,17 @@ function createJudge(config, fetchImpl) {
   const p = config.provider;
   if (p === "none") return null;
   if (p === "mock") return new MockJudge();
+  if (isOpenAICompatible(p)) {
+    const preset = OPENAI_COMPATIBLE[p];
+    const baseUrl = config.baseUrl || preset.url;
+    const model = config.model || preset.model;
+    if (!baseUrl) throw new Error(`Provider "${p}" needs base-url, e.g. https://your-server/v1.`);
+    if (!model) throw new Error(`Provider "${p}" (${preset.label}) needs a model: set the model input.`);
+    if (preset.key === "required" && !config.apiKey) {
+      throw new Error(`Provider "${p}" (${preset.label}) needs an API key: pass api-key: \${{ secrets.YOUR_KEY }}.`);
+    }
+    return new OpenAICompatibleJudge(p, { model, apiKey: config.apiKey, baseUrl, fetch: fetchImpl }, preset);
+  }
   if (p !== "ollama" && !config.apiKey) {
     throw new Error(`Provider "${p}" needs an API key: pass api-key: \${{ secrets.YOUR_KEY }}.`);
   }
@@ -24303,8 +24382,6 @@ function createJudge(config, fetchImpl) {
     fetch: fetchImpl
   };
   switch (p) {
-    case "openai":
-      return new OpenAIJudge(opts);
     case "anthropic":
       return new AnthropicJudge(opts);
     case "gemini":

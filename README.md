@@ -67,13 +67,31 @@ Or use a hosted model:
           max-model-calls: '10'
 ```
 
-| Provider | Default model | Notes |
+**Hosted APIs**
+
+| `provider` | Default `model` | Key | Notes |
+|---|---|---|---|
+| `openai` | `gpt-5.4-nano` | required | JSON schema enforced |
+| `anthropic` | `claude-haiku-5-5` | required | |
+| `gemini` | `gemini-3.5-flash-lite` | required | JSON schema enforced |
+| `openrouter` | set one, e.g. `qwen/qwen-2.5-7b-instruct` | required | Hundreds of models behind one key |
+| `groq` | set one | required | Very fast inference |
+| `together` | set one | required | |
+| `mistral` | `mistral-small-latest` | required | |
+| `deepseek` | `deepseek-chat` | required | |
+
+**Self-hosted / local** (no key unless your server was started with one)
+
+| `provider` | Default `base-url` | Default `model` |
 |---|---|---|
-| `openai` | `gpt-5.4-nano` | Structured output enforced. `base-url` works with any OpenAI-compatible API (Azure, OpenRouter, Groq, vLLM). |
-| `anthropic` | `claude-haiku-5-5` | |
-| `gemini` | `gemini-3.5-flash-lite` | Structured output enforced. |
-| `ollama` | `qwen2.5:3b` | No key. Runs in the runner (see the example) or on any host set in `base-url`. |
-| `mock` | | No network; for testing your workflow. |
+| `ollama` | `http://localhost:11434` | `qwen2.5:3b` |
+| `vllm` | `http://localhost:8000/v1` | set the served model name |
+| `lmstudio` | `http://localhost:1234/v1` | set the loaded model name |
+| `llamacpp` | `http://localhost:8080/v1` | `default` |
+| `openai-compatible` | set `base-url` | set one |
+| `mock` | | no network; for testing your workflow |
+
+Every OpenAI-compatible provider tries a strict JSON schema first. If the server rejects that, dejaview steps down to plain JSON mode, then to prompt-only, and remembers what worked. The answer is checked strictly either way.
 
 The model only answers the question. The code then decides: dejaview acts only on `duplicate` at or above `threshold`. Pairs past `max-model-calls`, and pairs whose call fails, fall back to the rules verdict. A bad key or an unknown model fails the run so you notice.
 
@@ -100,10 +118,10 @@ The model only answers the question. The code then decides: dejaview acts only o
 | `ignore-label` | `not-a-duplicate` | Items with this label are never flagged or matched |
 | `max-items` | `1000` | Open items fetched for comparison (newest first) |
 | `max-matches` | `3` | Matches listed per comment |
-| `provider` | `none` | `none`, `openai`, `anthropic`, `gemini`, `ollama` or `mock` |
+| `provider` | `none` | `none`, a provider from the tables above, or `mock` |
 | `model` | per provider | Override the default model |
 | `api-key` | | Provider key, from a secret |
-| `base-url` | per provider | API base URL override (OpenAI-compatible servers, Ollama host) |
+| `base-url` | per provider | API base URL override, e.g. your vLLM or Ollama host |
 | `max-model-calls` | `10` | Cost cap per run |
 | `backlog-comment` | `false` | Comment during backlog scans too |
 

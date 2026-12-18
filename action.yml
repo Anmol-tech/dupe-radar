@@ -10,16 +10,16 @@ inputs:
     description: 'Token used to read PRs/issues and to comment or label. The default workflow token is enough.'
     default: ${{ github.token }}
   provider:
-    description: 'Decision model for shortlisted pairs: none (rules only), openai, anthropic, gemini, ollama, or mock (no network, for testing).'
+    description: 'Decision model for shortlisted pairs: none (rules only), ollama, openai, anthropic, gemini, openrouter, groq, together, mistral, deepseek, vllm, lmstudio, llamacpp, openai-compatible (any server, set base-url), or mock (no network, for testing).'
     default: 'none'
   model:
-    description: 'Model name. Empty = provider default (openai: gpt-5.4-nano, anthropic: claude-haiku-5-5, gemini: gemini-3.5-flash-lite, ollama: qwen2.5:3b).'
+    description: 'Model name. Empty = provider default where there is one (ollama: qwen2.5:3b, openai: gpt-5.4-nano, anthropic: claude-haiku-5-5, gemini: gemini-3.5-flash-lite, mistral: mistral-small-latest, deepseek: deepseek-chat). Required for openrouter, groq, together, vllm, lmstudio and openai-compatible.'
     default: ''
   api-key:
-    description: 'API key for the provider, from a repository secret. Not needed for provider "none" or "ollama".'
+    description: 'API key for the provider, from a repository secret. Optional for self-hosted servers (ollama, vllm, lmstudio, llamacpp, openai-compatible).'
     default: ''
   base-url:
-    description: 'API base URL override, e.g. an OpenAI-compatible server (Azure, OpenRouter, Groq, vLLM) or your Ollama host. Empty = provider default.'
+    description: 'API base URL override, e.g. http://my-vllm:8000/v1 or your Ollama host. Required for openai-compatible. Empty = provider default.'
     default: ''
   threshold:
     description: 'Confidence (0-1) needed before dejaview comments or labels.'
