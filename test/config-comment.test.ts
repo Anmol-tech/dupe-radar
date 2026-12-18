@@ -42,6 +42,6 @@ describe('comment', () => {
     expect(body.startsWith(MARKER)).toBe(true);
     expect(body).toContain('| #1 | duplicate |');
     expect(body).toContain('nothing was closed');
-    expect(body).toContain('rules only');
+    expect(body).toContain('Checked by: rules only');
   });
 });

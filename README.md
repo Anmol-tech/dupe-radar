@@ -7,7 +7,7 @@ Cheap rules first, an optional fast model second, and it **comments only when co
 It never closes, merges or blocks anything.
 
 - **Rules first, no AI needed.** Shortlists pairs by shared linked issues, similar titles and descriptions, and overlapping changed files, with files that many PRs touch weighted down so `src/index.ts` doesn't flag half the repo.
-- **Optional decision model** *(coming in v0.2)*: one fixed-format question per shortlisted pair → `{verdict, confidence, reason}`. OpenAI, Anthropic, Gemini, Ollama, or none.
+- **Optional decision model**: one fixed-format question per shortlisted pair → `{verdict, confidence, reason}`. OpenAI (or any OpenAI-compatible server), Anthropic, Gemini, local models through Ollama, or none.
 - **Explains every match**, e.g. *"Both close #226020; 6 of 9 changed files are shared; titles are 72% similar."*
 - **No server, no database.** Runs entirely in GitHub Actions with your repo's own token and (optionally) your own API key.
 - **Scans an existing backlog** on demand and writes the results to the job summary.
@@ -41,6 +41,42 @@ jobs:
 
 > **Why `pull_request_target`?** It lets the action comment on PRs from forks. That's safe here because dejaview never checks out or runs the PR's code. It only reads titles, descriptions, linked issues and file names through the API.
 
+### With a decision model
+
+The rules shortlist candidate pairs; a small, fast model then gives the verdict for each one. It sees titles, descriptions, linked issues and changed-file names only, never code.
+
+**Recommended: a local model inside the runner.** No API key, no AI service, and PR/issue text never leaves GitHub's runner. See [examples/dejaview-local-model.yml](examples/dejaview-local-model.yml): it starts Ollama in the job, caches `qwen2.5:3b` (~1.9 GB), and points dejaview at it.
+
+```yaml
+      - uses: OWNER/dejaview@v1
+        with:
+          provider: ollama
+          model: qwen2.5:3b
+          max-model-calls: '5'
+```
+
+On 10 hand-checked pairs from a busy repo, `qwen2.5:3b` matched a human reading on 8, including rejecting a Linux-vs-Windows look-alike that the rules alone flagged. `llama3.2:3b` called every pair a duplicate, so we don't recommend it. Expect roughly 10–40 s per pair on a standard CPU runner.
+
+Or use a hosted model:
+
+```yaml
+      - uses: OWNER/dejaview@v1
+        with:
+          provider: anthropic # or openai, gemini, ollama
+          api-key: ${{ secrets.ANTHROPIC_API_KEY }}
+          max-model-calls: '10'
+```
+
+| Provider | Default model | Notes |
+|---|---|---|
+| `openai` | `gpt-5.4-nano` | Structured output enforced. `base-url` works with any OpenAI-compatible API (Azure, OpenRouter, Groq, vLLM). |
+| `anthropic` | `claude-haiku-5-5` | |
+| `gemini` | `gemini-3.5-flash-lite` | Structured output enforced. |
+| `ollama` | `qwen2.5:3b` | No key. Runs in the runner (see the example) or on any host set in `base-url`. |
+| `mock` | | No network; for testing your workflow. |
+
+The model only answers the question. The code then decides: dejaview acts only on `duplicate` at or above `threshold`. Pairs past `max-model-calls`, and pairs whose call fails, fall back to the rules verdict. A bad key or an unknown model fails the run so you notice.
+
 ## When it runs
 
 | Trigger | What happens |
@@ -64,7 +100,11 @@ jobs:
 | `ignore-label` | `not-a-duplicate` | Items with this label are never flagged or matched |
 | `max-items` | `1000` | Open items fetched for comparison (newest first) |
 | `max-matches` | `3` | Matches listed per comment |
-| `provider`, `model`, `api-key`, `ollama-url`, `max-model-calls` | `none` | Decision model *(v0.2)* |
+| `provider` | `none` | `none`, `openai`, `anthropic`, `gemini`, `ollama` or `mock` |
+| `model` | per provider | Override the default model |
+| `api-key` | | Provider key, from a secret |
+| `base-url` | per provider | API base URL override (OpenAI-compatible servers, Ollama host) |
+| `max-model-calls` | `10` | Cost cap per run |
 | `backlog-comment` | `false` | Comment during backlog scans too |
 
 Outputs: `count`, and `matches` (JSON).
@@ -87,7 +127,9 @@ Pairs where one item already mentions the other are skipped, and so are pairs wh
 PR and issue text is written by strangers, so dejaview treats it as untrusted:
 - It only ever **comments or labels**. Nothing a PR or issue says can make it close, merge or run anything.
 - Text it didn't produce itself is cleaned before it's posted: @mentions are broken, and HTML and links are removed.
-- *(v0.2)* The model sees only metadata (never code), gets the untrusted text as clearly marked data, and must answer in a fixed format. Anything else is discarded.
+- The model sees only metadata (never code). The untrusted text is passed as JSON inside a tag with a random name for each call, and the model is told to treat it as data only.
+- The model can only return `{verdict, confidence, reason}`. Extra keys, unknown verdicts or a confidence outside 0–1 are rejected, and the rules verdict is used instead. The reason is cut to one short line, with links, mentions, control characters and `::` workflow commands removed.
+- The model never triggers anything itself: the code decides based on the verdict and your threshold.
 
 ## Accuracy
 

@@ -1,13 +1,14 @@
 import type { SignalName } from './types.js';
 
-export type Provider = 'none' | 'openai' | 'anthropic' | 'gemini' | 'ollama';
+export type Provider = 'none' | 'mock' | 'openai' | 'anthropic' | 'gemini' | 'ollama';
 export type Mode = 'comment' | 'label' | 'both' | 'dry-run';
 
 export interface Config {
   provider: Provider;
   model: string;
   apiKey: string;
-  ollamaUrl: string;
+  /** API base URL override: OpenAI-compatible servers, proxies, or the Ollama host. Empty = provider default. */
+  baseUrl: string;
   /** Confidence needed before dejaview comments or labels. */
   threshold: number;
   /** Minimum rules score for a pair to be shortlisted (and, later, sent to the model). */
@@ -40,7 +41,7 @@ export function defaultConfig(): Config {
     provider: 'none',
     model: '',
     apiKey: '',
-    ollamaUrl: 'http://localhost:11434',
+    baseUrl: '',
     threshold: 0.85,
     shortlistThreshold: 0.45,
     mode: 'comment',
@@ -95,10 +96,10 @@ export function parseConfig(get: (name: string) => string): Config {
   const extraIgnore = get('use-default-ignore-paths').trim().toLowerCase() !== 'false';
   const skipAuthors = get('skip-authors');
   return {
-    provider: oneOf('provider', get('provider'), ['none', 'openai', 'anthropic', 'gemini', 'ollama'] as const, d.provider),
+    provider: oneOf('provider', get('provider'), ['none', 'mock', 'openai', 'anthropic', 'gemini', 'ollama'] as const, d.provider),
     model: get('model').trim(),
     apiKey: get('api-key').trim(),
-    ollamaUrl: get('ollama-url').trim() || d.ollamaUrl,
+    baseUrl: get('base-url').trim(),
     threshold: num('threshold', get('threshold'), d.threshold, 0, 1),
     shortlistThreshold: num('shortlist-threshold', get('shortlist-threshold'), d.shortlistThreshold, 0, 1),
     mode: oneOf('mode', get('mode'), ['comment', 'label', 'both', 'dry-run'] as const, d.mode),

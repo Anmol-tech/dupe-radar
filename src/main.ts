@@ -2,6 +2,9 @@ import * as core from '@actions/core';
 import * as github from '@actions/github';
 import { renderComment, MARKER } from './comment.js';
 import { type Config, parseConfig } from './config.js';
+import { Budget, decide } from './decide.js';
+import { createJudge } from './providers/index.js';
+import type { Judge } from './providers/types.js';
 import { type Octokit, addLabel, fetchItem, fetchOpen, upsertComment } from './github.js';
 import { Detector } from './rules/detector.js';
 import type { Item, Match, RepoRef } from './types.js';
@@ -10,11 +13,23 @@ const PR_EVENTS = new Set(['pull_request', 'pull_request_target']);
 const ITEM_ACTIONS = new Set(['opened', 'reopened', 'edited', 'synchronize', 'ready_for_review']);
 const BACKLOG_EVENTS = new Set(['schedule', 'workflow_dispatch']);
 
+interface Run {
+  config: Config;
+  judge: Judge | null;
+  budget: Budget;
+}
+
+const log = { info: (m: string) => core.info(m), warning: (m: string) => core.warning(m) };
+
+const escapeHtml = (s: string) => s.replace(/[&<>"']/g, (c) => `&#${c.charCodeAt(0)};`);
+
 async function run(): Promise<void> {
   const config = parseConfig((name) => core.getInput(name));
-  if (config.provider !== 'none') {
-    core.warning(`Provider "${config.provider}" is not available yet in this version; running rules-only.`);
-  }
+  if (config.apiKey) core.setSecret(config.apiKey);
+  const judge = createJudge(config);
+  const budget = new Budget(judge ? config.maxModelCalls : 0);
+  const ctx: Run = { config, judge, budget };
+  core.info(judge ? `Decision model: ${judge.name} (max ${config.maxModelCalls} calls).` : 'Rules-only mode (no decision model).');
   const octokit = github.getOctokit(core.getInput('github-token', { required: true }));
   const repo: RepoRef = github.context.repo;
   const { eventName, payload } = github.context;
@@ -26,13 +41,21 @@ async function run(): Promise<void> {
     if (!raw || (kind === 'issue' && raw.pull_request)) return core.info('No PR/issue in the event payload; nothing to do.');
     if (payload.action && !ITEM_ACTIONS.has(payload.action)) return core.info(`Ignoring "${payload.action}" event.`);
     if (raw.state !== 'open') return core.info(`#${raw.number} is not open; nothing to do.`);
-    matches = await checkOne(octokit, repo, config, kind, raw.number as number);
+    matches = await checkOne(octokit, repo, ctx, kind, raw.number as number);
   } else if (BACKLOG_EVENTS.has(eventName)) {
-    matches = await scanBacklog(octokit, repo, config);
+    matches = await scanBacklog(octokit, repo, ctx);
   } else {
     core.warning(`dejaview does not handle "${eventName}" events. Use pull_request_target, issues, schedule or workflow_dispatch.`);
   }
 
+  if (judge) {
+    core.info(
+      `Model calls: ${budget.used}/${config.maxModelCalls}` +
+        (budget.fallbacks ? `, ${budget.fallbacks} failed and used the rules verdict` : '') +
+        (budget.skipped ? `, ${budget.skipped} pair(s) past the cap used the rules verdict` : '') +
+        '.',
+    );
+  }
   core.setOutput('count', matches.length);
   core.setOutput(
     'matches',
@@ -56,29 +79,34 @@ async function loadPool(octokit: Octokit, repo: RepoRef, config: Config, kind: I
   return pool;
 }
 
-async function checkOne(octokit: Octokit, repo: RepoRef, config: Config, kind: Item['kind'], number: number): Promise<Match[]> {
+async function checkOne(octokit: Octokit, repo: RepoRef, run: Run, kind: Item['kind'], number: number): Promise<Match[]> {
+  const { config } = run;
   const [target, pool] = await Promise.all([fetchItem(octokit, repo, kind, number), loadPool(octokit, repo, config, kind)]);
   if (!pool.some((p) => p.number === target.number)) pool.push(target);
   const detector = new Detector(pool, config);
 
   const shortlist = detector.candidates(target);
-  core.startGroup(`Shortlist for #${number}: ${shortlist.length} candidate(s)`);
-  for (const c of shortlist) {
-    const v = detector.rulesVerdict(c);
-    core.info(`#${c.other.number}  score=${c.score.toFixed(3)}  ${v.verdict}  ${v.reason}`);
-  }
+  core.startGroup(`#${number}: ${shortlist.length} shortlisted candidate(s)`);
+  const matches = await decide(detector, shortlist, config, run.judge, run.budget, log);
   core.endGroup();
 
-  const matches = detector.detect(target);
   await act(octokit, repo, config, target, matches);
   return matches;
 }
 
-async function scanBacklog(octokit: Octokit, repo: RepoRef, config: Config): Promise<Match[]> {
+async function scanBacklog(octokit: Octokit, repo: RepoRef, run: Run): Promise<Match[]> {
+  const { config } = run;
   const all: Match[] = [];
   for (const kind of ['pr', 'issue'] as const) {
     const pool = await loadPool(octokit, repo, config, kind);
-    const matches = new Detector(pool, config).scanAll();
+    const detector = new Detector(pool, config);
+    const matches: Match[] = [];
+    core.startGroup(`Backlog: ${pool.length} open ${kind === 'pr' ? 'pull requests' : 'issues'}`);
+    for (const target of pool) {
+      const shortlist = detector.candidates(target);
+      if (shortlist.length) matches.push(...(await decide(detector, shortlist, config, run.judge, run.budget, log)));
+    }
+    core.endGroup();
     all.push(...matches);
     if (config.backlogComment) {
       const byTarget = new Map<number, Match[]>();
@@ -88,7 +116,7 @@ async function scanBacklog(octokit: Octokit, repo: RepoRef, config: Config): Pro
   }
 
   const rows = all.map(({ candidate: c, verdict: v }) => [
-    `#${c.target.number}`, `#${c.other.number}`, c.target.kind, `${Math.round(v.confidence * 100)}%`, v.reason,
+    `#${c.target.number}`, `#${c.other.number}`, c.target.kind, `${Math.round(v.confidence * 100)}%`, escapeHtml(`${v.reason} (${v.source})`),
   ]);
   await core.summary
     .addHeading('dejaview backlog scan', 2)

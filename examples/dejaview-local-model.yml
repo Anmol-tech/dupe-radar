@@ -1,0 +1,46 @@
+# dejaview with a small local model running inside the GitHub runner.
+# No API key, no external AI service: PR/issue text never leaves the runner.
+# Copy to .github/workflows/dejaview.yml in your repository.
+name: dejaview
+on:
+  pull_request_target:
+    types: [opened, reopened, edited, synchronize]
+  issues:
+    types: [opened, reopened, edited]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+  pull-requests: write
+  issues: write
+
+concurrency:
+  group: dejaview-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
+  cancel-in-progress: true
+
+env:
+  MODEL: qwen2.5:3b # ~1.9 GB; tested on real PR pairs. llama3.2:3b is NOT recommended (calls everything a duplicate).
+
+jobs:
+  dejaview:
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      # Cache the model so it is downloaded once, not on every run.
+      - uses: actions/cache@v4
+        with:
+          path: ~/.ollama/models
+          key: ollama-${{ env.MODEL }}
+
+      - name: Start Ollama
+        run: |
+          curl -fsSL https://ollama.com/download/ollama-linux-amd64.tgz | sudo tar zx -C /usr
+          ollama serve > /tmp/ollama.log 2>&1 &
+          for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 1; done
+          ollama pull "$MODEL"
+
+      - uses: OWNER/dejaview@v1
+        with:
+          provider: ollama
+          model: ${{ env.MODEL }}
+          max-model-calls: '5' # CPU runners take roughly 10-40 s per pair

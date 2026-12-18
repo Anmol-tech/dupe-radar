@@ -33,7 +33,7 @@ export function renderComment(target: Item, matches: Match[], ignoreLabel: strin
       `| #${candidate.other.number} | ${verdict.verdict} | ${Math.round(verdict.confidence * 100)}% | ${sanitize(verdict.reason)} |`,
     ),
     '',
-    `<sub>This is an automated hint; nothing was closed or merged. If the ${noun}s are different, a maintainer can add the \`${ignoreLabel}\` label and dejaview will leave it alone. Signals: ${matches[0]?.verdict.source === 'model' ? 'rules + model' : 'rules only'}.</sub>`,
+    `<sub>This is an automated hint; nothing was closed or merged. If the ${noun}s are different, a maintainer can add the \`${ignoreLabel}\` label and dejaview will leave it alone. Checked by: ${matches.some((m) => m.verdict.source === 'model') ? 'rules + model' : 'rules only'}.</sub>`,
   ];
   return lines.join('\n');
 }
