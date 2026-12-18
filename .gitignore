@@ -1,4 +1,9 @@
 node_modules/
 .cache/
-backtest-results/
 *.log
+.env
+.env.*
+.DS_Store
+!backtest-results/
+backtest-results/*
+!backtest-results/SUMMARY.md

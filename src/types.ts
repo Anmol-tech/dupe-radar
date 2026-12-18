@@ -14,6 +14,8 @@ export interface Item {
   /** Every `#N` (or same-repo URL) the item mentions, closing or not. */
   mentions: number[];
   labels: string[];
+  /** Set for merged PRs (history replay uses it: two merged PRs are almost never duplicates). */
+  mergedAt?: string | null;
 }
 
 export interface RepoRef {

@@ -22,8 +22,8 @@ inputs:
     description: 'API base URL override, e.g. http://my-vllm:8000/v1 or your Ollama host. Required for openai-compatible. Empty = provider default.'
     default: ''
   threshold:
-    description: 'Confidence (0-1) needed before dejaview comments or labels.'
-    default: '0.85'
+    description: 'Confidence (0-1) needed before dejaview comments or labels. Empty = 0.85 for rules only, 0.80 with a model (chosen from backtests on 7 repos).'
+    default: ''
   shortlist-threshold:
     description: 'Rules score (0-1) a pair needs to be considered at all.'
     default: '0.45'

@@ -38,7 +38,7 @@ export function systemPrompt(kind: Item['kind'], tag: string): string {
   ].join('\n');
 }
 
-function view(it: Item) {
+export function view(it: Item) {
   return {
     number: it.number,
     title: it.title.slice(0, MAX_TITLE),

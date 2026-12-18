@@ -58,6 +58,15 @@ export function defaultConfig(): Config {
   };
 }
 
+/**
+ * Default confidence threshold. Backtests on 7 repos: with a decision model, 0.80 caught 12/13 human-confirmed
+ * duplicates (vs 11/13 at 0.85) with the same 0.3% false-alarm rate; rules alone get much noisier below 0.85.
+ */
+export function defaultThreshold(provider: string): number {
+  const p = provider.trim().toLowerCase();
+  return p === '' || p === 'none' ? 0.85 : 0.8;
+}
+
 /** Split a comma- or newline-separated input into trimmed, non-empty entries. */
 export function list(raw: string): string[] {
   return raw.split(/[\n,]/).map((s) => s.trim()).filter(Boolean);
@@ -101,7 +110,8 @@ export function parseConfig(get: (name: string) => string): Config {
     model: get('model').trim(),
     apiKey: get('api-key').trim(),
     baseUrl: get('base-url').trim(),
-    threshold: num('threshold', get('threshold'), d.threshold, 0, 1),
+    // Empty = data-backed default: 0.85 for rules only, 0.80 with a model (see README "Accuracy").
+    threshold: num('threshold', get('threshold'), defaultThreshold(get('provider')), 0, 1),
     shortlistThreshold: num('shortlist-threshold', get('shortlist-threshold'), d.shortlistThreshold, 0, 1),
     mode: oneOf('mode', get('mode'), ['comment', 'label', 'both', 'dry-run'] as const, d.mode),
     label: get('label').trim() || d.label,

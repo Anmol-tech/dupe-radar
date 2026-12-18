@@ -49,7 +49,7 @@ export const OPENAI_COMPATIBLE = {
 
 export type OpenAICompatibleProvider = keyof typeof OPENAI_COMPATIBLE;
 
-export const PROVIDERS = ['none', 'mock', 'anthropic', 'gemini', 'ollama', ...(Object.keys(OPENAI_COMPATIBLE) as OpenAICompatibleProvider[])] as const;
+export const PROVIDERS = ['none', 'mock', 'anthropic', 'gemini', 'ollama', 'openrouter-decisions', ...(Object.keys(OPENAI_COMPATIBLE) as OpenAICompatibleProvider[])] as const;
 
 export function isOpenAICompatible(p: string): p is OpenAICompatibleProvider {
   return Object.hasOwn(OPENAI_COMPATIBLE, p);

@@ -1,5 +1,6 @@
 import type { Config } from '../config.js';
 import type { Candidate, Verdict } from '../types.js';
+import { DECISIONS_URL, DecisionsJudge } from './decisions.js';
 import { VERDICT_SCHEMA, buildPrompt, parseVerdict } from './prompt.js';
 import { OPENAI_COMPATIBLE, type OpenAICompatiblePreset, type OutputMode, isOpenAICompatible } from './presets.js';
 import { type Fetch, type Judge, ProviderError, type ProviderOptions, postJson } from './types.js';
@@ -186,6 +187,12 @@ export function createJudge(config: Config, fetchImpl?: Fetch): Judge | null {
       throw new Error(`Provider "${p}" (${preset.label}) needs an API key: pass api-key: \${{ secrets.YOUR_KEY }}.`);
     }
     return new OpenAICompatibleJudge(p, { model, apiKey: config.apiKey, baseUrl, fetch: fetchImpl }, preset);
+  }
+
+  if (p === 'openrouter-decisions') {
+    if (!config.model) throw new Error('Provider "openrouter-decisions" needs a model from OpenRouter\'s Decisions list, e.g. perplexity/pplx-decider-flash-v1.3.');
+    if (!config.apiKey) throw new Error('Provider "openrouter-decisions" needs an API key: pass api-key: \${{ secrets.OPENROUTER_API_KEY }}.');
+    return new DecisionsJudge({ model: config.model, apiKey: config.apiKey, baseUrl: config.baseUrl || DECISIONS_URL, fetch: fetchImpl });
   }
 
   if (p !== 'ollama' && !config.apiKey) {

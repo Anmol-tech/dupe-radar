@@ -1,0 +1,297 @@
+# dejaview accuracy report
+
+*Benchmark run 2026-12-18 · dejaview main branch · raw per-run results in [`backtest-results/`](../backtest-results/SUMMARY.md)*
+
+## Headline
+
+**With a free decision model, dejaview caught 12 of 13 human-confirmed duplicate PRs and raised a false alarm on 0.3% of look-alike PRs, across 29,776 real PRs from 7 public repos.**
+
+| Setup (threshold) | Duplicates caught | False alarms on look-alikes | Comments per 1,000 PRs | Model cost |
+|---|---|---|---|---|
+| Rules only (0.85) | 9 / 13 (69.2%) | 3.0% (240 / 7,957) | 32.8 | $0 |
+| **Rules + `pplx-decider` free (0.80)** | **12 / 13 (92.3%)** | **0.3% (22 / 7,957)** | **20.5** | **$0** |
+
+Adding the model cuts false alarms 10× and comment volume by 38%, and it catches 3 more duplicates. The action now ships with these defaults: a threshold of 0.85 for rules only and 0.80 with a model.
+
+```mermaid
+xychart-beta
+    title "False alarms on look-alike PRs (%), all repos pooled"
+    x-axis ["Rules 0.85", "Rules 0.80", "Rules 0.75", "pplx 0.80", "liquid 0.80", "jev 0.80"]
+    y-axis "False-alarm rate (%)" 0 --> 9
+    bar [3.0, 5.3, 8.1, 0.3, 0.3, 0.3]
+```
+
+---
+
+## How the test works
+
+1. **Replay history.** For every PR created in a repo's window, dejaview compares it only with the PRs that were **open at that moment**, which is exactly what the action would have seen. A look-back pool before the window supplies the older open PRs.
+2. **Human answer key.** A pair counts as a real duplicate only when a person said so: a maintainer (OWNER, MEMBER or COLLABORATOR) commented "duplicate of #N", "dupe of #N", "duplicate to #N" or "as a duplicate", or the PR's own author closed it that way. Bot comments never count, so no AI is graded against another AI. Duplicate clusters are merged with union-find, so flagging any PR in the cluster counts.
+3. **Look-alikes as the negative set.** These are pairs the rules shortlisted (similar title, files or linked issue) where **both PRs were merged**. Maintainers kept both, so they are almost certainly not duplicates. A flag on one of these is a false alarm.
+4. **Metrics**
+   - **Catch rate** = catchable human-confirmed pairs the newer PR was flagged on.
+   - **False-alarm rate** = look-alike pairs that were flagged.
+   - **Comments per 1,000 PRs** = how much noise a maintainer would see.
+   - **Unconfirmed flags** = flags with no label either way. These are either false alarms or duplicates nobody labelled.
+
+**Catchable** means the original PR was still open when the duplicate was created, inside the fetched range. Most labelled duplicates aren't catchable: the original was already closed, or it was an issue, or it fell outside the window. When the author had already linked the two PRs, dejaview stays quiet by design, so those pairs don't count either.
+
+---
+
+## Repos and windows
+
+| Repo | Window (PR created) | Look-back | PRs replayed | PRs fetched | Human "duplicate" labels | Catchable |
+|---|---|---|---|---|---|---|
+| home-assistant/core | 2026-10-05 → 2026-12-03 | 30 days | 9,237 | 11,595 | 5 | 3 |
+| Homebrew/homebrew-core | 2026-11-04 → 2026-12-03 | 7 days | 6,079 | 7,865 | 0¹ | 0 |
+| pytorch/pytorch | 2026-10-05 → 2026-12-03 | 30 days | 6,021 | 9,063 | 17 | 5 |
+| openclaw/openclaw | 2026-11-19 → 2026-11-25 | 14 days | 2,498 | 9,422 | 12 | 1 |
+| rust-lang/rust | 2026-10-05 → 2026-12-03 | 30 days | 2,350 | 3,534 | 2 | 0 |
+| kubernetes/kubernetes | 2026-09-05 → 2026-12-03 | 60 days | 2,240 | 3,464 | 10 | 2 |
+| walidboulanouar/freefall | 2026-12-15 → 2026-12-17 | 1 day | 1,351 | 1,697 | 4 | 2 |
+| **Total** | | | **29,776** | **46,640** | **50** | **13** |
+
+¹ Homebrew's "duplicate of" mentions were BrewTestBot's PR template text, so none counted.
+
+---
+
+## Pooled results: every setup
+
+All 7 repos, 29,776 PRs, 13 catchable pairs and 7,957 look-alike pairs. Sorted by catch rate, then false alarms.
+
+| Setup | Threshold | Caught | Catch rate | False alarms | Comments / 1,000 PRs |
+|---|---|---|---|---|---|
+| Rules + pplx-decider (free) | 0.75 | 13 / 13 | 100.0% | 0.3% (23) | 22.0 |
+| **Rules + pplx-decider (free)** | **0.80** | **12 / 13** | **92.3%** | **0.3% (22)** | **20.5** |
+| Rules + liquid/d1.3 | 0.75 | 12 / 13 | 92.3% | 0.4% (29) | 21.7 |
+| Rules + pplx-decider (free) | 0.85 | 11 / 13 | 84.6% | 0.3% (21) | 18.6 |
+| Rules only | 0.80 | 11 / 13 | 84.6% | 5.3% (423) | 49.1 |
+| Rules only | 0.75 | 11 / 13 | 84.6% | 8.1% (641) | 68.4 |
+| Rules + liquid/d1.3 | 0.80 | 10 / 13 | 76.9% | 0.3% (25) | 19.4 |
+| Rules + typesafe/jev-1.16 | 0.75 | 10 / 13 | 76.9% | 0.3% (24) | 19.7 |
+| Rules + typesafe/jev-1.16 | 0.85 | 9 / 13 | 69.2% | 0.3% (20) | 17.7 |
+| Rules + liquid/d1.3 | 0.85 | 9 / 13 | 69.2% | 0.3% (24) | 16.5 |
+| Rules + typesafe/jev-1.16 | 0.80 | 9 / 13 | 69.2% | 0.3% (24) | 18.7 |
+| Rules only | 0.85 | 9 / 13 | 69.2% | 3.0% (240) | 32.8 |
+
+---
+
+## Threshold sweep and the chosen defaults
+
+With a model, a lower threshold catches more duplicates for almost no extra noise. With rules alone, a lower threshold mostly adds noise.
+
+| Threshold | Rules only: caught · false alarms · comments | Rules + pplx-decider: caught · false alarms · comments |
+|---|---|---|
+| 0.85 | 9/13 · 3.0% · 32.8 | 11/13 · 0.3% · 18.6 |
+| 0.80 | 11/13 · 5.3% · 49.1 | **12/13 · 0.3% · 20.5** |
+| 0.75 | 11/13 · 8.1% · 68.4 | 13/13 · 0.3% · 22.0 |
+
+```mermaid
+xychart-beta
+    title "Comments per 1,000 PRs by threshold (line 1: rules only, line 2: rules + pplx-decider)"
+    x-axis ["0.85", "0.80", "0.75"]
+    y-axis "Comments per 1,000 PRs" 0 --> 75
+    line [32.8, 49.1, 68.4]
+    line [18.6, 20.5, 22.0]
+```
+
+**Defaults chosen**
+- **0.85 with rules only.** Going lower adds 2 catches but nearly doubles the comments and false alarms.
+- **0.80 with a model.** This setting misses 1 duplicate. 0.75 caught all 13, but fitting a default to 13 pairs risks overfitting, so we kept a margin.
+
+---
+
+## Per-repo results
+
+Rules only at 0.85 → rules + pplx-decider (free) at 0.80.
+
+| Repo | Caught | False alarms on look-alikes | Comments / 1,000 PRs |
+|---|---|---|---|
+| kubernetes/kubernetes | 1/2 → **2/2** | 28.4% (134/472) → **3.2% (15/472)** | 80.4 → **41.1** |
+| pytorch/pytorch | 3/5 → **4/5** | 56.3% (9/16) → **0% (0/16)** | 66.6 → **47.8** |
+| home-assistant/core | 2/3 → **3/3** | 1.3% (91/6,765) → **0.1% (4/6,765)** | 19.2 → **8.6** |
+| openclaw/openclaw | 1/1 → 1/1 | 1.7% (3/173) → **0.6% (1/173)** | 21.6 → 23.6 |
+| rust-lang/rust | no catchable pairs | 0.8% (2/245) → 0.8% (2/245) | 45.5 → **5.5** |
+| Homebrew/homebrew-core | no catchable pairs | 0.3% (1/286) → **0% (0/286)** | 1.5 → **1.3** |
+| walidboulanouar/freefall² | 2/2 → 2/2 | no look-alikes yet | 35.5 → 52.6 |
+
+² A repo 3 days old, flooded with agent-written PRs and with few labels yet. A hand check of the model's extra flags found that most were genuine reworded duplicates.
+
+```mermaid
+xychart-beta
+    title "Comments per 1,000 PRs per repo (bar: rules only 0.85, line: rules + pplx-decider 0.80)"
+    x-axis ["kubernetes", "pytorch", "home-assistant", "openclaw", "rust", "Homebrew", "freefall"]
+    y-axis "Comments per 1,000 PRs" 0 --> 85
+    bar [80.4, 66.6, 19.2, 21.6, 45.5, 1.5, 35.5]
+    line [41.1, 47.8, 8.6, 23.6, 5.5, 1.3, 52.6]
+```
+
+<details>
+<summary>Full per-repo table: every setup and threshold (84 runs)</summary>
+
+| Repo | Setup | Threshold | Caught | False alarms | Comments / 1,000 PRs | Unconfirmed flags |
+|---|---|---|---|---|---|---|
+| home-assistant/core | rules only | 0.85 | 2/3 | 1.3% (91/6765) | 19.2 | 219 |
+| home-assistant/core | rules only | 0.80 | 3/3 | 3.6% (245/6765) | 35.6 | 437 |
+| home-assistant/core | rules only | 0.75 | 3/3 | 6.3% (425/6765) | 56.0 | 695 |
+| home-assistant/core | pplx-decider | 0.85 | 3/3 | 0.0% (3/6765) | 7.4 | 65 |
+| home-assistant/core | pplx-decider | 0.80 | 3/3 | 0.1% (4/6765) | 8.6 | 77 |
+| home-assistant/core | pplx-decider | 0.75 | 3/3 | 0.1% (4/6765) | 9.1 | 82 |
+| home-assistant/core | liquid/d1.3 | 0.85 | 2/3 | 0.0% (3/6765) | 6.5 | 58 |
+| home-assistant/core | liquid/d1.3 | 0.80 | 3/3 | 0.1% (4/6765) | 7.5 | 67 |
+| home-assistant/core | liquid/d1.3 | 0.75 | 3/3 | 0.1% (4/6765) | 8.1 | 76 |
+| home-assistant/core | jev-1.16 | 0.85 | 2/3 | 0.0% (2/6765) | 6.6 | 59 |
+| home-assistant/core | jev-1.16 | 0.80 | 2/3 | 0.0% (3/6765) | 7.0 | 64 |
+| home-assistant/core | jev-1.16 | 0.75 | 2/3 | 0.0% (3/6765) | 7.3 | 66 |
+| Homebrew/homebrew-core | rules only | 0.85 | – | 0.3% (1/286) | 1.5 | 10 |
+| Homebrew/homebrew-core | rules only | 0.80 | – | 4.2% (12/286) | 7.7 | 48 |
+| Homebrew/homebrew-core | rules only | 0.75 | – | 5.2% (15/286) | 10.5 | 67 |
+| Homebrew/homebrew-core | pplx-decider | 0.85 | – | 0.0% (0/286) | 1.3 | 9 |
+| Homebrew/homebrew-core | pplx-decider | 0.80 | – | 0.0% (0/286) | 1.3 | 9 |
+| Homebrew/homebrew-core | pplx-decider | 0.75 | – | 0.0% (0/286) | 1.5 | 10 |
+| Homebrew/homebrew-core | liquid/d1.3 | 0.85 | – | 0.0% (0/286) | 1.3 | 9 |
+| Homebrew/homebrew-core | liquid/d1.3 | 0.80 | – | 0.0% (0/286) | 1.5 | 10 |
+| Homebrew/homebrew-core | liquid/d1.3 | 0.75 | – | 0.0% (0/286) | 2.0 | 13 |
+| Homebrew/homebrew-core | jev-1.16 | 0.85 | – | 0.0% (0/286) | 1.3 | 8 |
+| Homebrew/homebrew-core | jev-1.16 | 0.80 | – | 0.0% (0/286) | 1.3 | 8 |
+| Homebrew/homebrew-core | jev-1.16 | 0.75 | – | 0.0% (0/286) | 1.3 | 8 |
+| kubernetes/kubernetes | rules only | 0.85 | 1/2 | 28.4% (134/472) | 80.4 | 250 |
+| kubernetes/kubernetes | rules only | 0.80 | 1/2 | 29.7% (140/472) | 103.6 | 321 |
+| kubernetes/kubernetes | rules only | 0.75 | 1/2 | 31.4% (148/472) | 124.6 | 382 |
+| kubernetes/kubernetes | pplx-decider | 0.85 | 2/2 | 3.2% (15/472) | 39.3 | 104 |
+| kubernetes/kubernetes | pplx-decider | 0.80 | 2/2 | 3.2% (15/472) | 41.1 | 110 |
+| kubernetes/kubernetes | pplx-decider | 0.75 | 2/2 | 3.4% (16/472) | 44.6 | 119 |
+| kubernetes/kubernetes | liquid/d1.3 | 0.85 | 2/2 | 4.0% (19/472) | 34.8 | 94 |
+| kubernetes/kubernetes | liquid/d1.3 | 0.80 | 2/2 | 4.0% (19/472) | 40.2 | 108 |
+| kubernetes/kubernetes | liquid/d1.3 | 0.75 | 2/2 | 4.7% (22/472) | 45.1 | 121 |
+| kubernetes/kubernetes | jev-1.16 | 0.85 | 2/2 | 3.6% (17/472) | 37.5 | 101 |
+| kubernetes/kubernetes | jev-1.16 | 0.80 | 2/2 | 3.8% (18/472) | 39.3 | 105 |
+| kubernetes/kubernetes | jev-1.16 | 0.75 | 2/2 | 3.8% (18/472) | 40.6 | 109 |
+| openclaw/openclaw | rules only | 0.85 | 1/1 | 1.7% (3/173) | 21.6 | 59 |
+| openclaw/openclaw | rules only | 0.80 | 1/1 | 4.6% (8/173) | 26.4 | 76 |
+| openclaw/openclaw | rules only | 0.75 | 1/1 | 8.7% (15/173) | 33.6 | 98 |
+| openclaw/openclaw | pplx-decider | 0.85 | 1/1 | 0.6% (1/173) | 21.6 | 57 |
+| openclaw/openclaw | pplx-decider | 0.80 | 1/1 | 0.6% (1/173) | 23.6 | 62 |
+| openclaw/openclaw | pplx-decider | 0.75 | 1/1 | 0.6% (1/173) | 24.4 | 64 |
+| openclaw/openclaw | liquid/d1.3 | 0.85 | 1/1 | 0.6% (1/173) | 20.8 | 55 |
+| openclaw/openclaw | liquid/d1.3 | 0.80 | 1/1 | 0.6% (1/173) | 23.2 | 61 |
+| openclaw/openclaw | liquid/d1.3 | 0.75 | 1/1 | 0.6% (1/173) | 24.8 | 66 |
+| openclaw/openclaw | jev-1.16 | 0.85 | 1/1 | 0.6% (1/173) | 20.0 | 53 |
+| openclaw/openclaw | jev-1.16 | 0.80 | 1/1 | 0.6% (1/173) | 21.6 | 57 |
+| openclaw/openclaw | jev-1.16 | 0.75 | 1/1 | 0.6% (1/173) | 23.6 | 62 |
+| pytorch/pytorch | rules only | 0.85 | 3/5 | 56.3% (9/16) | 66.6 | 529 |
+| pytorch/pytorch | rules only | 0.80 | 4/5 | 62.5% (10/16) | 98.5 | 824 |
+| pytorch/pytorch | rules only | 0.75 | 4/5 | 68.8% (11/16) | 136.5 | 1214 |
+| pytorch/pytorch | pplx-decider | 0.85 | 3/5 | 0.0% (0/16) | 43.3 | 301 |
+| pytorch/pytorch | pplx-decider | 0.80 | 4/5 | 0.0% (0/16) | 47.8 | 335 |
+| pytorch/pytorch | pplx-decider | 0.75 | 5/5 | 0.0% (0/16) | 51.0 | 357 |
+| pytorch/pytorch | liquid/d1.3 | 0.85 | 2/5 | 0.0% (0/16) | 37.4 | 259 |
+| pytorch/pytorch | liquid/d1.3 | 0.80 | 2/5 | 0.0% (0/16) | 45.2 | 310 |
+| pytorch/pytorch | liquid/d1.3 | 0.75 | 4/5 | 0.0% (0/16) | 50.0 | 344 |
+| pytorch/pytorch | jev-1.16 | 0.85 | 2/5 | 0.0% (0/16) | 41.5 | 285 |
+| pytorch/pytorch | jev-1.16 | 0.80 | 2/5 | 0.0% (0/16) | 44.0 | 306 |
+| pytorch/pytorch | jev-1.16 | 0.75 | 3/5 | 0.0% (0/16) | 47.0 | 329 |
+| rust-lang/rust | rules only | 0.85 | – | 0.8% (2/245) | 45.5 | 117 |
+| rust-lang/rust | rules only | 0.80 | – | 3.3% (8/245) | 51.1 | 133 |
+| rust-lang/rust | rules only | 0.75 | – | 11.0% (27/245) | 70.6 | 183 |
+| rust-lang/rust | pplx-decider | 0.85 | – | 0.8% (2/245) | 4.3 | 10 |
+| rust-lang/rust | pplx-decider | 0.80 | – | 0.8% (2/245) | 5.5 | 13 |
+| rust-lang/rust | pplx-decider | 0.75 | – | 0.8% (2/245) | 7.2 | 17 |
+| rust-lang/rust | liquid/d1.3 | 0.85 | – | 0.4% (1/245) | 2.6 | 6 |
+| rust-lang/rust | liquid/d1.3 | 0.80 | – | 0.4% (1/245) | 3.8 | 9 |
+| rust-lang/rust | liquid/d1.3 | 0.75 | – | 0.8% (2/245) | 6.0 | 14 |
+| rust-lang/rust | jev-1.16 | 0.85 | – | 0.0% (0/245) | 3.4 | 8 |
+| rust-lang/rust | jev-1.16 | 0.80 | – | 0.8% (2/245) | 4.3 | 10 |
+| rust-lang/rust | jev-1.16 | 0.75 | – | 0.8% (2/245) | 4.7 | 11 |
+| walidboulanouar/freefall | rules only | 0.85 | 2/2 | – | 35.5 | 53 |
+| walidboulanouar/freefall | rules only | 0.80 | 2/2 | – | 55.5 | 93 |
+| walidboulanouar/freefall | rules only | 0.75 | 2/2 | – | 77.0 | 129 |
+| walidboulanouar/freefall | pplx-decider | 0.85 | 2/2 | – | 48.9 | 69 |
+| walidboulanouar/freefall | pplx-decider | 0.80 | 2/2 | – | 52.6 | 74 |
+| walidboulanouar/freefall | pplx-decider | 0.75 | 2/2 | – | 57.7 | 82 |
+| walidboulanouar/freefall | liquid/d1.3 | 0.85 | 2/2 | – | 45.9 | 63 |
+| walidboulanouar/freefall | liquid/d1.3 | 0.80 | 2/2 | – | 53.3 | 73 |
+| walidboulanouar/freefall | liquid/d1.3 | 0.75 | 2/2 | – | 60.0 | 82 |
+| walidboulanouar/freefall | jev-1.16 | 0.85 | 2/2 | – | 48.9 | 67 |
+| walidboulanouar/freefall | jev-1.16 | 0.80 | 2/2 | – | 49.6 | 68 |
+| walidboulanouar/freefall | jev-1.16 | 0.75 | 2/2 | – | 51.1 | 70 |
+
+"–" means the repo had no catchable pairs or no look-alikes in its window.
+</details>
+
+---
+
+## Decision-model comparison
+
+We tested only models from OpenRouter's **Decisions** category, which answer one typed choice question and return a probability for each option. All three ran at a threshold of 0.80, pooled.
+
+| Model | Caught | False alarms | Comments / 1,000 PRs | Price | Benchmark spend |
+|---|---|---|---|---|---|
+| **perplexity/pplx-decider-v1.3:free** | **12 / 13** | **0.3% (22)** | 20.5 | **free** | $0 |
+| liquid/d1.3 | 10 / 13 | 0.3% (25) | 19.4 | paid | ≈ $0.68 |
+| typesafe/jev-1.16 | 9 / 13 | 0.3% (24) | 18.7 | paid | ≈ $0.71 |
+
+All three cut false alarms by the same amount. The free pplx-decider is the only one that also catches more duplicates, because it scores reworded duplicates higher. `langchain/raven-1:free` was dropped because it rejects the structured state format.
+
+An earlier spot check on 10 hand-labelled freefall pairs found that pplx-decider, liquid/d1.3, liquid/d1.3-ultra, jev-1.16, gemini-decision-2 and bison-1 all scored 10/10, taking about 0.2–0.4 s per pair.
+
+---
+
+## Misses explained
+
+| Missed pair | Missed by | Why |
+|---|---|---|
+| [pytorch#201412](https://github.com/pytorch/pytorch/pull/201412) → [#201405](https://github.com/pytorch/pytorch/pull/201405) | pplx-decider at 0.80 and 0.85 | The model called it a duplicate at 79%, just under the threshold. It is caught at 0.75. |
+| [pytorch#206704](https://github.com/pytorch/pytorch/pull/206704) → [#205407](https://github.com/pytorch/pytorch/pull/205407) | pplx-decider at 0.85 | Model confidence was 83%. It is caught at 0.80 and below. |
+| [pytorch#205423](https://github.com/pytorch/pytorch/pull/205423) → [#204786](https://github.com/pytorch/pytorch/pull/204786) | Rules only at every threshold | Reworded, with weak overlap in title and files. The model catches it. |
+| [pytorch#206588](https://github.com/pytorch/pytorch/pull/206588) → [#205446](https://github.com/pytorch/pytorch/pull/205446) | Rules only at 0.85 | Scored just under 0.85. Caught at 0.80. |
+| [kubernetes#142078](https://github.com/kubernetes/kubernetes/pull/142078) → [#141877](https://github.com/kubernetes/kubernetes/pull/141877) | Rules only at every threshold | Same fix, different wording. Every model catches it. |
+| [home-assistant#185875](https://github.com/home-assistant/core/pull/185875) → [#185616](https://github.com/home-assistant/core/pull/185616) | Rules only at 0.85; jev-1.16; liquid at 0.85 | A borderline score. pplx-decider catches it at every threshold. |
+
+Two more human-labelled pairs (one in pytorch, one in openclaw) were left out of the score: their authors had already linked the two PRs, and dejaview stays quiet on those by design.
+
+---
+
+## Cost and runtime
+
+- **The free model:** $0 per run.
+- **Paid decision models:** about $0.00002 per pair. A busy repo, with a few model calls per new PR, pays cents per month.
+- **This benchmark:** about $1.50 of OpenRouter spend, all of it from the two paid models. It made about 13,000 model calls per model on pytorch alone.
+- **Runtime:** fetching history from GitHub is the slow part and takes minutes per large repo because of search rate limits. It runs once; after that, rescoring from cache (`scripts/sweep.sh`) takes seconds and costs nothing.
+- **In the action:** one run on a new PR makes a handful of GitHub API calls and at most `max-model-calls` (default 10) model calls, so it finishes in seconds.
+
+---
+
+## Caveats
+
+- **The catch rate rests on just 13 catchable pairs.** Read 92% as "most of them", not as a precise figure. The false-alarm and noise numbers are much firmer: they rest on 7,957 look-alike pairs and 29,776 PRs.
+- **Look-alikes are a proxy for non-duplicates.** Two merged PRs can still overlap, so the real false-alarm rate may be a little lower than measured.
+- **Unconfirmed flags are unlabeled, not wrong.** Many repos never label duplicates. In freefall, a hand check found most of the extra flags were real duplicates.
+- **Rust and Homebrew had no catchable pairs,** so they contribute noise numbers only.
+- **The windows are short** (7 days for openclaw, 3 days for freefall).
+- **Not yet included:** a PRism baseline.
+
+## Next steps
+
+- Run longer windows on kubernetes and pytorch with the free model, at $0, to grow the catchable set well past 13.
+- Add the PRism baseline.
+- Hand-label a sample of unconfirmed flags to estimate precision directly.
+
+---
+
+## How to reproduce
+
+```bash
+# needs: gh auth, Node 24, OPENROUTER_API_KEY in .env (only for model runs)
+scripts/run-all.sh        # fetch history + replay all 7 repos (cached under .cache/)
+scripts/sweep.sh          # rescore every repo × model × threshold from cache, no model calls
+npx tsx scripts/aggregate.ts   # rebuild backtest-results/SUMMARY.md
+npx tsx scripts/explain-miss.ts pytorch/pytorch 201412 201405   # why one pair was missed
+```
+
+Single repo example:
+
+```bash
+npm run backtest -- --repo kubernetes/kubernetes --from 2026-09-05 --to 2026-12-03 --lookback 60 \
+  --provider openrouter-decisions --model perplexity/pplx-decider-v1.3:free --threshold 0.80
+```

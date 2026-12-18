@@ -13,6 +13,12 @@ describe('parseConfig', () => {
     expect(c).toMatchObject({ provider: 'none', threshold: 0.85, mode: 'comment', maxMatches: 3 });
     expect(c.ignorePaths).toEqual(DEFAULT_IGNORE_PATHS);
   });
+  it('defaults the threshold to 0.85 rules-only and 0.80 with a model, unless set', () => {
+    expect(parseConfig(inputs({})).threshold).toBe(0.85);
+    expect(parseConfig(inputs({ provider: 'openrouter-decisions' })).threshold).toBe(0.8);
+    expect(parseConfig(inputs({ provider: 'ollama', threshold: '0.9' })).threshold).toBe(0.9);
+  });
+
   it('parses lists and validates values', () => {
     const c = parseConfig(inputs({ signals: 'title, files', 'ignore-paths': 'docs/**\nvendor/**', 'use-default-ignore-paths': 'false', threshold: '0.9' }));
     expect(c.signals).toEqual(['title', 'files']);

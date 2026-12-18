@@ -67,6 +67,18 @@ Or use a hosted model:
           max-model-calls: '10'
 ```
 
+**Recommended: a decision model.** OpenRouter's [Decisions](https://openrouter.ai/models?output_modalities=decisions) models answer a typed question with calibrated probabilities instead of generated text: about 0.3 s per pair, and free or about $0.00002. They were the most accurate option in our backtest (see Accuracy). The PR text goes in a separate `state` field, and the only possible answers are `duplicate`, `overlaps` or `different`.
+
+```yaml
+      - uses: OWNER/dejaview@v1
+        with:
+          provider: openrouter-decisions
+          model: perplexity/pplx-decider-v1.3:free # free; or liquid/d1.3, typesafe/jev-1.16
+          api-key: ${{ secrets.OPENROUTER_API_KEY }}
+```
+
+Free models may keep prompts on the provider side. That's fine for public PRs, but for a private repo, prefer a paid model or a local one.
+
 **Hosted APIs**
 
 | `provider` | Default `model` | Key | Notes |
@@ -108,7 +120,7 @@ The model only answers the question. The code then decides: dejaview acts only o
 | Input | Default | Description |
 |---|---|---|
 | `mode` | `comment` | `comment`, `label`, `both`, or `dry-run` (log only) |
-| `threshold` | `0.85` | Confidence needed before acting |
+| `threshold` | 0.85 rules-only, 0.80 with a model | Confidence needed before acting (defaults from the backtest) |
 | `shortlist-threshold` | `0.45` | Rules score needed to be considered at all |
 | `signals` | all | Any of `linked-issue, title, files, body` |
 | `ignore-paths` | | Extra globs of changed files to ignore |
@@ -151,12 +163,44 @@ PR and issue text is written by strangers, so dejaview treats it as untrusted:
 
 ## Accuracy
 
-> Coming in v0.3: replayed against real history, using maintainer "duplicate of #N" comments as the answer key, and compared with PRism as a baseline.
+Replayed against **29,776 real pull requests from 7 public repos**. Each PR was compared only with the PRs that were open when it was created, exactly as the action would have seen it. The answer key is **human-confirmed duplicates only**: a maintainer's "duplicate of #N" comment, or the PR's own author closing it as a duplicate. Bot labels never count, so an AI is never graded by another AI.
 
-| Repo | PRs replayed | Catch rate | False-alarm rate | Comments / 1,000 PRs | Mode |
-|---|---|---|---|---|---|
-| Homebrew/homebrew-core | | | | | rules |
-| openclaw/openclaw | | | | | rules |
+Full report with every run, charts and the misses explained: **[docs/ACCURACY.md](docs/ACCURACY.md)**.
+
+**All repos pooled**
+
+| Setup | Duplicates caught | False alarms on look-alikes¹ | Comments per 1,000 PRs |
+|---|---|---|---|
+| Rules only (threshold 0.85) | 69% (9 / 13) | 3.0% (240 / 7,957) | 32.8 |
+| **Rules + free decision model** (`openrouter-decisions`, `perplexity/pplx-decider-v1.3:free`, threshold 0.80) | **92% (12 / 13)** | **0.3% (22 / 7,957)** | **20.5** |
+| Rules + `liquid/d1.3` (0.80) | 77% (10 / 13) | 0.3% (25 / 7,957) | 19.4 |
+| Rules + `typesafe/jev-1.16` (0.80) | 69% (9 / 13) | 0.3% (24 / 7,957) | 18.7 |
+
+**Per repo** (rules only → rules + free decision model)
+
+| Repo | PRs replayed | Caught | False alarms¹ | Comments / 1,000 PRs |
+|---|---|---|---|---|
+| kubernetes/kubernetes | 2,240 | 1/2 → **2/2** | 28.4% → **3.2%** | 80.4 → **41.1** |
+| pytorch/pytorch | 6,021 | 3/5 → **4/5** | 56.3% → **0%** | 66.6 → **47.8** |
+| rust-lang/rust | 2,350 | n/a² | 0.8% → 0.8% | 45.5 → **5.5** |
+| home-assistant/core | 9,237 | 2/3 → **3/3** | 1.3% → **0.1%** | 19.2 → **8.6** |
+| openclaw/openclaw | 2,498 | 1/1 → 1/1 | 1.7% → **0.6%** | 21.6 → 23.6 |
+| Homebrew/homebrew-core | 6,079 | n/a² | 0.3% → 0% | 1.5 → 1.3 |
+| walidboulanouar/freefall³ | 1,351 | 2/2 → 2/2 | n/a | 35.5 → 52.6 |
+
+¹ **Look-alikes** are pairs the rules shortlisted (similar title, files or issue) where **both PRs were merged**, so maintainers kept both: almost certainly not duplicates.
+² No human-confirmed duplicate pair could have been caught in the window. Homebrew's "duplicate of" mentions turned out to be bot-generated PR template text.
+³ A 3-day-old repo flooded with agent PRs: few labels yet. A hand check of the model's extra flags found most were genuine reworded duplicates.
+
+**What this shows**
+- A decision model cuts false alarms about **10×** and comments by about **40%**, while catching *more* duplicates, because it recognises reworded duplicates that the rules miss.
+- Rules alone are noisy where many PRs touch the same files (kubernetes, pytorch). A model fixes that.
+- **The catch rate rests on only 13 catchable human-confirmed pairs**, so treat it as indicative. Most labelled duplicates can't be caught at all, because the original was already closed when the duplicate opened. The false-alarm and noise numbers rest on about 8,000 pairs and 30,000 PRs.
+- The threshold defaults come from this sweep. Lower thresholds help a model, not the rules: rules only at 0.80 means 5.3% false alarms and 49 comments per 1,000 PRs.
+
+**Cost:** the free model costs $0. The paid decision models cost about $0.00002 per pair, which is cents per month even for the busiest repos. The whole 7-repo benchmark with two paid models cost about $1.50.
+
+**Reproduce:** `scripts/run-all.sh` (needs `gh` auth, plus `OPENROUTER_API_KEY` in `.env` for the models), then `scripts/sweep.sh` to rescore from cache at no cost. Results go to `backtest-results/SUMMARY.md`. *Not yet included: a PRism baseline.*
 
 ## Development
 
@@ -164,6 +208,7 @@ PR and issue text is written by strangers, so dejaview treats it as untrusted:
 npm install
 npm run all          # typecheck + tests + bundle to dist/
 npm run scan -- owner/repo [pr|issue] [maxItems]   # read-only local scan, uses GITHUB_TOKEN or `gh auth token`
+npm run backtest -- --repo owner/repo [--provider openrouter-decisions --model perplexity/pplx-decider-v1.3:free]
 ```
 
 `dist/` is committed because GitHub runs it directly. CI fails if it's out of date.

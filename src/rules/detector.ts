@@ -185,11 +185,14 @@ export class Detector {
     return { target, other, signals, penalties, score };
   }
 
-  /** Shortlist: older eligible items whose rules score clears the shortlist threshold, best first. */
-  candidates(target: Item): Candidate[] {
+  /**
+   * Shortlist: older eligible items whose rules score clears the shortlist threshold, best first.
+   * `among` restricts the comparison set (the backtest passes "PRs open at the time").
+   */
+  candidates(target: Item, among: Item[] = this.pool): Candidate[] {
     if (this.ignored(target)) return [];
     const out: Candidate[] = [];
-    for (const other of this.pool) {
+    for (const other of among) {
       if (this.eligibility(target, other)) continue;
       const c = this.score(target, other);
       if (c.score >= this.config.shortlistThreshold) out.push(c);
