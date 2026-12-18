@@ -1,10 +1,10 @@
-# dejaview accuracy report
+# Dupe Radar accuracy report
 
-*Benchmark run 2026-12-18 · dejaview main branch · raw per-run results in [`backtest-results/`](../backtest-results/SUMMARY.md)*
+*Benchmark run 2026-12-18 · Dupe Radar main branch · raw per-run results in [`backtest-results/`](../backtest-results/SUMMARY.md)*
 
 ## Headline
 
-**With a free decision model, dejaview caught 12 of 13 human-confirmed duplicate PRs and raised a false alarm on 0.3% of look-alike PRs, across 29,776 real PRs from 7 public repos.**
+**With a free decision model, Dupe Radar caught 12 of 13 human-confirmed duplicate PRs and raised a false alarm on 0.3% of look-alike PRs, across 29,776 real PRs from 7 public repos.**
 
 | Setup (threshold) | Duplicates caught | False alarms on look-alikes | Comments per 1,000 PRs | Model cost |
 |---|---|---|---|---|
@@ -25,7 +25,7 @@ xychart-beta
 
 ## How the test works
 
-1. **Replay history.** For every PR created in a repo's window, dejaview compares it only with the PRs that were **open at that moment**, which is exactly what the action would have seen. A look-back pool before the window supplies the older open PRs.
+1. **Replay history.** For every PR created in a repo's window, Dupe Radar compares it only with the PRs that were **open at that moment**, which is exactly what the action would have seen. A look-back pool before the window supplies the older open PRs.
 2. **Human answer key.** A pair counts as a real duplicate only when a person said so: a maintainer (OWNER, MEMBER or COLLABORATOR) commented "duplicate of #N", "dupe of #N", "duplicate to #N" or "as a duplicate", or the PR's own author closed it that way. Bot comments never count, so no AI is graded against another AI. Duplicate clusters are merged with union-find, so flagging any PR in the cluster counts.
 3. **Look-alikes as the negative set.** These are pairs the rules shortlisted (similar title, files or linked issue) where **both PRs were merged**. Maintainers kept both, so they are almost certainly not duplicates. A flag on one of these is a false alarm.
 4. **Metrics**
@@ -34,7 +34,7 @@ xychart-beta
    - **Comments per 1,000 PRs** = how much noise a maintainer would see.
    - **Unconfirmed flags** = flags with no label either way. These are either false alarms or duplicates nobody labelled.
 
-**Catchable** means the original PR was still open when the duplicate was created, inside the fetched range. Most labelled duplicates aren't catchable: the original was already closed, or it was an issue, or it fell outside the window. When the author had already linked the two PRs, dejaview stays quiet by design, so those pairs don't count either.
+**Catchable** means the original PR was still open when the duplicate was created, inside the fetched range. Most labelled duplicates aren't catchable: the original was already closed, or it was an issue, or it fell outside the window. When the author had already linked the two PRs, Dupe Radar stays quiet by design, so those pairs don't count either.
 
 ---
 
@@ -248,7 +248,7 @@ An earlier spot check on 10 hand-labelled freefall pairs found that pplx-decider
 | [kubernetes#142078](https://github.com/kubernetes/kubernetes/pull/142078) → [#141877](https://github.com/kubernetes/kubernetes/pull/141877) | Rules only at every threshold | Same fix, different wording. Every model catches it. |
 | [home-assistant#185875](https://github.com/home-assistant/core/pull/185875) → [#185616](https://github.com/home-assistant/core/pull/185616) | Rules only at 0.85; jev-1.16; liquid at 0.85 | A borderline score. pplx-decider catches it at every threshold. |
 
-Two more human-labelled pairs (one in pytorch, one in openclaw) were left out of the score: their authors had already linked the two PRs, and dejaview stays quiet on those by design.
+Two more human-labelled pairs (one in pytorch, one in openclaw) were left out of the score: their authors had already linked the two PRs, and Dupe Radar stays quiet on those by design.
 
 ---
 

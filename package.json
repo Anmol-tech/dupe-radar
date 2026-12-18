@@ -1,5 +1,5 @@
 {
-  "name": "dejaview",
+  "name": "dupe-radar",
   "version": "0.1.0",
   "description": "GitHub Action that flags duplicate pull requests and issues: cheap rules first, an optional fast model second, comments only when confident.",
   "license": "MIT",

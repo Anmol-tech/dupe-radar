@@ -45,7 +45,7 @@ async function run(): Promise<void> {
   } else if (BACKLOG_EVENTS.has(eventName)) {
     matches = await scanBacklog(octokit, repo, ctx);
   } else {
-    core.warning(`dejaview does not handle "${eventName}" events. Use pull_request_target, issues, schedule or workflow_dispatch.`);
+    core.warning(`Dupe Radar does not handle "${eventName}" events. Use pull_request_target, issues, schedule or workflow_dispatch.`);
   }
 
   if (judge) {
@@ -119,7 +119,7 @@ async function scanBacklog(octokit: Octokit, repo: RepoRef, run: Run): Promise<M
     `#${c.target.number}`, `#${c.other.number}`, c.target.kind, `${Math.round(v.confidence * 100)}%`, escapeHtml(`${v.reason} (${v.source})`),
   ]);
   await core.summary
-    .addHeading('dejaview backlog scan', 2)
+    .addHeading('Dupe Radar backlog scan', 2)
     .addRaw(`${all.length} likely duplicate pair(s) at threshold ${config.threshold}. Newer item first.`, true)
     .addTable([[{ data: 'Newer', header: true }, { data: 'Older', header: true }, { data: 'Kind', header: true }, { data: 'Confidence', header: true }, { data: 'Why', header: true }], ...rows])
     .write();

@@ -1,7 +1,7 @@
-# dejaview with a small local model running inside the GitHub runner.
+# Dupe Radar with a small local model running inside the GitHub runner.
 # No API key, no external AI service: PR/issue text never leaves the runner.
-# Copy to .github/workflows/dejaview.yml in your repository.
-name: dejaview
+# Copy to .github/workflows/dupe-radar.yml in your repository.
+name: Dupe Radar
 on:
   pull_request_target:
     types: [opened, reopened, edited, synchronize]
@@ -15,14 +15,14 @@ permissions:
   issues: write
 
 concurrency:
-  group: dejaview-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
+  group: dupe-radar-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
   cancel-in-progress: true
 
 env:
   MODEL: qwen2.5:3b # ~1.9 GB; tested on real PR pairs. llama3.2:3b is NOT recommended (calls everything a duplicate).
 
 jobs:
-  dejaview:
+  dupe-radar:
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -39,7 +39,7 @@ jobs:
           for i in $(seq 1 30); do curl -sf http://localhost:11434/api/version && break; sleep 1; done
           ollama pull "$MODEL"
 
-      - uses: OWNER/dejaview@v1
+      - uses: Anmol-tech/dupe-radar@v1
         with:
           provider: ollama
           model: ${{ env.MODEL }}

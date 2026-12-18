@@ -23888,7 +23888,7 @@ var core = __toESM(require_core(), 1);
 var github = __toESM(require_github(), 1);
 
 // src/comment.ts
-var MARKER = "<!-- dejaview -->";
+var MARKER = "<!-- dupe-radar -->";
 function sanitize(text, max = 240) {
   let s = text.replace(/[\r\n\t]+/g, " ").replace(/<[^>]*>/g, "").replace(/https?:\/\/\S+/gi, "[link]").replace(/@(?=[\w-])/g, "@\u200B").replace(/[|`*_~[\]]/g, (c) => `\\${c}`).trim();
   if (s.length > max) s = `${s.slice(0, max - 1).trimEnd()}\u2026`;
@@ -23899,7 +23899,7 @@ function renderComment(target, matches, ignoreLabel) {
   const noun = NOUN[target.kind];
   const lines = [
     MARKER,
-    `**dejaview:** this ${noun} looks similar to ${matches.length === 1 ? "an existing one" : "existing ones"}.`,
+    `**Dupe Radar:** this ${noun} looks similar to ${matches.length === 1 ? "an existing one" : "existing ones"}.`,
     "",
     "| | Verdict | Confidence | Why |",
     "|---|---|---|---|",
@@ -23907,7 +23907,7 @@ function renderComment(target, matches, ignoreLabel) {
       ({ candidate, verdict }) => `| #${candidate.other.number} | ${verdict.verdict} | ${Math.round(verdict.confidence * 100)}% | ${sanitize(verdict.reason)} |`
     ),
     "",
-    `<sub>This is an automated hint; nothing was closed or merged. If the ${noun}s are different, a maintainer can add the \`${ignoreLabel}\` label and dejaview will leave it alone. Checked by: ${matches.some((m) => m.verdict.source === "model") ? "rules + model" : "rules only"}.</sub>`
+    `<sub>This is an automated hint; nothing was closed or merged. If the ${noun}s are different, a maintainer can add the \`${ignoreLabel}\` label and Dupe Radar will leave it alone. Checked by: ${matches.some((m) => m.verdict.source === "model") ? "rules + model" : "rules only"}.</sub>`
   ];
   return lines.join("\n");
 }
@@ -23938,7 +23938,7 @@ var OPENAI_COMPATIBLE = {
     temperature0: false
   }),
   openrouter: hosted("OpenRouter", "https://openrouter.ai/api/v1", null, "json_schema", {
-    headers: { "X-Title": "dejaview" }
+    headers: { "X-Title": "Dupe Radar" }
   }),
   groq: hosted("Groq", "https://api.groq.com/openai/v1", null, "json_object"),
   together: hosted("Together AI", "https://api.together.xyz/v1", null, "json_object"),
@@ -24245,7 +24245,7 @@ var DecisionsJudge = class {
       try {
         const res = await postJson(
           `${this.o.baseUrl.replace(/\/+$/, "")}/decisions`,
-          { authorization: `Bearer ${this.o.apiKey}`, "X-Title": "dejaview" },
+          { authorization: `Bearer ${this.o.apiKey}`, "X-Title": "Dupe Radar" },
           body,
           { provider: this.name, timeoutMs: this.o.timeoutMs ?? 3e4, fetch: this.o.fetch }
         );
@@ -24902,7 +24902,7 @@ async function run() {
   } else if (BACKLOG_EVENTS.has(eventName)) {
     matches = await scanBacklog(octokit, repo, ctx);
   } else {
-    core.warning(`dejaview does not handle "${eventName}" events. Use pull_request_target, issues, schedule or workflow_dispatch.`);
+    core.warning(`Dupe Radar does not handle "${eventName}" events. Use pull_request_target, issues, schedule or workflow_dispatch.`);
   }
   if (judge) {
     core.info(
@@ -24969,7 +24969,7 @@ async function scanBacklog(octokit, repo, run2) {
     `${Math.round(v.confidence * 100)}%`,
     escapeHtml(`${v.reason} (${v.source})`)
   ]);
-  await core.summary.addHeading("dejaview backlog scan", 2).addRaw(`${all.length} likely duplicate pair(s) at threshold ${config.threshold}. Newer item first.`, true).addTable([[{ data: "Newer", header: true }, { data: "Older", header: true }, { data: "Kind", header: true }, { data: "Confidence", header: true }, { data: "Why", header: true }], ...rows]).write();
+  await core.summary.addHeading("Dupe Radar backlog scan", 2).addRaw(`${all.length} likely duplicate pair(s) at threshold ${config.threshold}. Newer item first.`, true).addTable([[{ data: "Newer", header: true }, { data: "Older", header: true }, { data: "Kind", header: true }, { data: "Confidence", header: true }, { data: "Why", header: true }], ...rows]).write();
   return all;
 }
 async function act(octokit, repo, config, target, matches) {

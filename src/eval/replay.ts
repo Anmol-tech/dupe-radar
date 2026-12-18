@@ -135,9 +135,9 @@ export function score(items: Item[], key: KeyPair[], result: ReplayResult, opts:
     if (!inWindow(newer)) skip('newer PR outside the replay window');
     else if (!openAt(older, newer)) skip('older PR was already closed when the newer one opened');
     else if (newer.mentions.includes(older.number) || older.mentions.includes(newer.number)) {
-      // dejaview deliberately stays quiet when the author already linked the other PR (they know).
+      // Dupe Radar deliberately stays quiet when the author already linked the other PR (they know).
       // Note: descriptions are read as they are now, so a link added later also lands here.
-      skip('author already linked the two PRs (dejaview stays quiet by design)');
+      skip('author already linked the two PRs (Dupe Radar stays quiet by design)');
     }
     else catchablePairs.push({ newer, older });
   }

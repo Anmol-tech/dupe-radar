@@ -87,7 +87,7 @@ export async function fetchItem(octokit: Octokit, repo: RepoRef, kind: Item['kin
   return toItem(kind, res.repository.item, repo);
 }
 
-/** Create dejaview's comment on an item, or update it in place if one with `marker` already exists. */
+/** Create Dupe Radar's comment on an item, or update it in place if one with `marker` already exists. */
 export async function upsertComment(octokit: Octokit, repo: RepoRef, number: number, marker: string, body: string): Promise<'created' | 'updated' | 'unchanged'> {
   const comments = await octokit.paginate(octokit.rest.issues.listComments, {
     owner: repo.owner, repo: repo.repo, issue_number: number, per_page: 100,

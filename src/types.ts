@@ -1,4 +1,4 @@
-/** A pull request or issue, reduced to the metadata dejaview compares. Never contains code changes. */
+/** A pull request or issue, reduced to the metadata Dupe Radar compares. Never contains code changes. */
 export interface Item {
   kind: 'pr' | 'issue';
   number: number;

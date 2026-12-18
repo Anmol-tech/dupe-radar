@@ -1,5 +1,5 @@
 /**
- * Accuracy backtest: replay a public repo's PR history and score dejaview against maintainers'
+ * Accuracy backtest: replay a public repo's PR history and score Dupe Radar against maintainers'
  * "duplicate of #N" comments.
  *
  *   npm run backtest -- --repo owner/name [--from 2026-10-01 --to 2026-11-01] [--lookback 30]

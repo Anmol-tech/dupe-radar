@@ -49,7 +49,7 @@ export class DecisionsJudge implements Judge {
       try {
         const res = (await postJson(
           `${this.o.baseUrl.replace(/\/+$/, '')}/decisions`,
-          { authorization: `Bearer ${this.o.apiKey}`, 'X-Title': 'dejaview' },
+          { authorization: `Bearer ${this.o.apiKey}`, 'X-Title': 'Dupe Radar' },
           body,
           { provider: this.name, timeoutMs: this.o.timeoutMs ?? 30_000, fetch: this.o.fetch },
         )) as { answers?: Record<string, unknown> };

@@ -1,6 +1,6 @@
 import type { Item, Match } from './types.js';
 
-export const MARKER = '<!-- dejaview -->';
+export const MARKER = '<!-- dupe-radar -->';
 
 /**
  * Make text safe to embed in our comment: no @mentions (no pings), no HTML, no links,
@@ -25,7 +25,7 @@ export function renderComment(target: Item, matches: Match[], ignoreLabel: strin
   const noun = NOUN[target.kind];
   const lines = [
     MARKER,
-    `**dejaview:** this ${noun} looks similar to ${matches.length === 1 ? 'an existing one' : 'existing ones'}.`,
+    `**Dupe Radar:** this ${noun} looks similar to ${matches.length === 1 ? 'an existing one' : 'existing ones'}.`,
     '',
     '| | Verdict | Confidence | Why |',
     '|---|---|---|---|',
@@ -33,7 +33,7 @@ export function renderComment(target: Item, matches: Match[], ignoreLabel: strin
       `| #${candidate.other.number} | ${verdict.verdict} | ${Math.round(verdict.confidence * 100)}% | ${sanitize(verdict.reason)} |`,
     ),
     '',
-    `<sub>This is an automated hint; nothing was closed or merged. If the ${noun}s are different, a maintainer can add the \`${ignoreLabel}\` label and dejaview will leave it alone. Checked by: ${matches.some((m) => m.verdict.source === 'model') ? 'rules + model' : 'rules only'}.</sub>`,
+    `<sub>This is an automated hint; nothing was closed or merged. If the ${noun}s are different, a maintainer can add the \`${ignoreLabel}\` label and Dupe Radar will leave it alone. Checked by: ${matches.some((m) => m.verdict.source === 'model') ? 'rules + model' : 'rules only'}.</sub>`,
   ];
   return lines.join('\n');
 }

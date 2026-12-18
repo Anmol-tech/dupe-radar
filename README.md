@@ -1,4 +1,4 @@
-# dejaview
+# Dupe Radar
 
 > *Haven't I seen this PR before?*
 
@@ -14,10 +14,10 @@ It never closes, merges or blocks anything.
 
 ## Quick start
 
-Add `.github/workflows/dejaview.yml`:
+Add `.github/workflows/dupe-radar.yml`:
 
 ```yaml
-name: dejaview
+name: Dupe Radar
 on:
   pull_request_target:
     types: [opened, reopened, edited, synchronize]
@@ -31,24 +31,24 @@ permissions:
   issues: write
 
 jobs:
-  dejaview:
+  dupe-radar:
     runs-on: ubuntu-latest
     steps:
-      - uses: OWNER/dejaview@v1
+      - uses: Anmol-tech/dupe-radar@v1
         with:
           mode: comment
 ```
 
-> **Why `pull_request_target`?** It lets the action comment on PRs from forks. That's safe here because dejaview never checks out or runs the PR's code. It only reads titles, descriptions, linked issues and file names through the API.
+> **Why `pull_request_target`?** It lets the action comment on PRs from forks. That's safe here because Dupe Radar never checks out or runs the PR's code. It only reads titles, descriptions, linked issues and file names through the API.
 
 ### With a decision model
 
 The rules shortlist candidate pairs; a small, fast model then gives the verdict for each one. It sees titles, descriptions, linked issues and changed-file names only, never code.
 
-**Recommended: a local model inside the runner.** No API key, no AI service, and PR/issue text never leaves GitHub's runner. See [examples/dejaview-local-model.yml](examples/dejaview-local-model.yml): it starts Ollama in the job, caches `qwen2.5:3b` (~1.9 GB), and points dejaview at it.
+**Recommended: a local model inside the runner.** No API key, no AI service, and PR/issue text never leaves GitHub's runner. See [examples/dupe-radar-local-model.yml](examples/dupe-radar-local-model.yml): it starts Ollama in the job, caches `qwen2.5:3b` (~1.9 GB), and points Dupe Radar at it.
 
 ```yaml
-      - uses: OWNER/dejaview@v1
+      - uses: Anmol-tech/dupe-radar@v1
         with:
           provider: ollama
           model: qwen2.5:3b
@@ -60,7 +60,7 @@ On 10 hand-checked pairs from a busy repo, `qwen2.5:3b` matched a human reading 
 Or use a hosted model:
 
 ```yaml
-      - uses: OWNER/dejaview@v1
+      - uses: Anmol-tech/dupe-radar@v1
         with:
           provider: anthropic # or openai, gemini, ollama
           api-key: ${{ secrets.ANTHROPIC_API_KEY }}
@@ -70,7 +70,7 @@ Or use a hosted model:
 **Recommended: a decision model.** OpenRouter's [Decisions](https://openrouter.ai/models?output_modalities=decisions) models answer a typed question with calibrated probabilities instead of generated text: about 0.3 s per pair, and free or about $0.00002. They were the most accurate option in our backtest (see Accuracy). The PR text goes in a separate `state` field, and the only possible answers are `duplicate`, `overlaps` or `different`.
 
 ```yaml
-      - uses: OWNER/dejaview@v1
+      - uses: Anmol-tech/dupe-radar@v1
         with:
           provider: openrouter-decisions
           model: perplexity/pplx-decider-v1.3:free # free; or liquid/d1.3, typesafe/jev-1.16
@@ -103,9 +103,9 @@ Free models may keep prompts on the provider side. That's fine for public PRs, b
 | `openai-compatible` | set `base-url` | set one |
 | `mock` | | no network; for testing your workflow |
 
-Every OpenAI-compatible provider tries a strict JSON schema first. If the server rejects that, dejaview steps down to plain JSON mode, then to prompt-only, and remembers what worked. The answer is checked strictly either way.
+Every OpenAI-compatible provider tries a strict JSON schema first. If the server rejects that, Dupe Radar steps down to plain JSON mode, then to prompt-only, and remembers what worked. The answer is checked strictly either way.
 
-The model only answers the question. The code then decides: dejaview acts only on `duplicate` at or above `threshold`. Pairs past `max-model-calls`, and pairs whose call fails, fall back to the rules verdict. A bad key or an unknown model fails the run so you notice.
+The model only answers the question. The code then decides: Dupe Radar acts only on `duplicate` at or above `threshold`. Pairs past `max-model-calls`, and pairs whose call fails, fall back to the rules verdict. A bad key or an unknown model fails the run so you notice.
 
 ## When it runs
 
@@ -154,7 +154,7 @@ Pairs where one item already mentions the other are skipped, and so are pairs wh
 
 ## Safety
 
-PR and issue text is written by strangers, so dejaview treats it as untrusted:
+PR and issue text is written by strangers, so Dupe Radar treats it as untrusted:
 - It only ever **comments or labels**. Nothing a PR or issue says can make it close, merge or run anything.
 - Text it didn't produce itself is cleaned before it's posted: @mentions are broken, and HTML and links are removed.
 - The model sees only metadata (never code). The untrusted text is passed as JSON inside a tag with a random name for each call, and the model is told to treat it as data only.

@@ -67,7 +67,7 @@ describe('OpenAI-compatible presets', () => {
   it('openrouter sends an app title; openai keeps max_completion_tokens and no temperature', async () => {
     const s = server();
     await createJudge(cfg({ provider: 'openrouter', apiKey: 'k', model: 'qwen/qwen-2.5-7b-instruct' }), s.f)!.judge(candidate());
-    expect(s.calls[0]!.headers['X-Title']).toBe('dejaview');
+    expect(s.calls[0]!.headers['X-Title']).toBe('Dupe Radar');
     const o = server();
     await createJudge(cfg({ provider: 'openai', apiKey: 'k' }), o.f)!.judge(candidate());
     expect(o.calls[0]!.body.max_completion_tokens).toBe(2000);

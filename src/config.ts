@@ -10,7 +10,7 @@ export interface Config {
   apiKey: string;
   /** API base URL override: OpenAI-compatible servers, proxies, or the Ollama host. Empty = provider default. */
   baseUrl: string;
-  /** Confidence needed before dejaview comments or labels. */
+  /** Confidence needed before Dupe Radar comments or labels. */
   threshold: number;
   /** Minimum rules score for a pair to be shortlisted (and, later, sent to the model). */
   shortlistThreshold: number;

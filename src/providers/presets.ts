@@ -11,7 +11,7 @@ export interface OpenAICompatiblePreset {
   key: 'required' | 'optional';
   /** Default model, or null when the model depends on the account/server and must be set. */
   model: string | null;
-  /** Strongest structured-output mode to try first; dejaview steps down if the server rejects it. */
+  /** Strongest structured-output mode to try first; Dupe Radar steps down if the server rejects it. */
   output: OutputMode;
   /** Name of the output-length parameter. OpenAI's newer models only accept max_completion_tokens. */
   maxTokensParam: 'max_completion_tokens' | 'max_tokens';
@@ -35,7 +35,7 @@ export const OPENAI_COMPATIBLE = {
     temperature0: false,
   }),
   openrouter: hosted('OpenRouter', 'https://openrouter.ai/api/v1', null, 'json_schema', {
-    headers: { 'X-Title': 'dejaview' },
+    headers: { 'X-Title': 'Dupe Radar' },
   }),
   groq: hosted('Groq', 'https://api.groq.com/openai/v1', null, 'json_object'),
   together: hosted('Together AI', 'https://api.together.xyz/v1', null, 'json_object'),
