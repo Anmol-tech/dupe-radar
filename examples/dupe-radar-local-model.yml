@@ -3,11 +3,16 @@
 # Copy to .github/workflows/dupe-radar.yml in your repository.
 name: Dupe Radar
 on:
-  pull_request_target:
+  # pull_request checks PRs from branches in this repo straight away. PRs from forks get a read-only
+  # token on pull_request, so the scheduled run below checks those. (GitHub blocks pull_request_target
+  # on public repos by default; if your Actions policy allows it, you can use it instead and drop the schedule.)
+  pull_request:
     types: [opened, reopened, edited, synchronize]
   issues:
     types: [opened, reopened, edited]
-  workflow_dispatch:
+  schedule:
+    - cron: '*/30 * * * *' # fork PRs active in the last `sweep-minutes` (set to 45 below)
+  workflow_dispatch: # "Run workflow" button: scan the open backlog (job summary only)
 
 permissions:
   contents: read
@@ -44,3 +49,4 @@ jobs:
           provider: ollama
           model: ${{ env.MODEL }}
           max-model-calls: '5' # CPU runners take roughly 10-40 s per pair
+          sweep-minutes: '45' # a little above the 30-minute cron

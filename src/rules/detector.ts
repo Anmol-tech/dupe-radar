@@ -203,11 +203,7 @@ export class Detector {
   /** Rules-only verdict: the combined score is the confidence. */
   rulesVerdict(c: Candidate): Verdict {
     const verdict = c.score >= this.config.threshold ? 'duplicate' : c.score >= this.config.shortlistThreshold ? 'overlaps' : 'different';
-    const parts = c.signals.map((s) => s.detail).join('; ');
-    const reason = c.signals.length
-      ? `${capitalize(parts)}${c.penalties.length ? `, ${c.penalties.join(', ')}` : ''}.`
-      : 'No shared signals.';
-    return { verdict, confidence: round(c.score), reason, source: 'rules' };
+    return { verdict, confidence: round(c.score), reason: explainSignals(c), source: 'rules' };
   }
 
   /** Confident matches for one target, best first, at most `maxMatches`. */
@@ -243,4 +239,11 @@ function capitalize(s: string): string {
 
 function round(x: number): number {
   return Math.round(x * 1000) / 1000;
+}
+
+/** Plain-language reasons from the rules' own signals (built by our code, never from untrusted text). */
+export function explainSignals(c: Candidate): string {
+  if (!c.signals.length) return 'No shared signals.';
+  const parts = c.signals.map((s) => s.detail).join('; ');
+  return `${capitalize(parts)}${c.penalties.length ? `, ${c.penalties.join(', ')}` : ''}.`;
 }

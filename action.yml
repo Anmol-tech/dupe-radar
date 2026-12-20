@@ -60,6 +60,9 @@ inputs:
   backlog-comment:
     description: 'On schedule/workflow_dispatch runs, also comment on backlog items (default: only write the job summary).'
     default: 'false'
+  sweep-minutes:
+    description: 'On schedule runs, check open PRs from forks active in the last N minutes (pull_request runs cannot comment on fork PRs). Set it a little above your cron interval. 0 = schedule runs scan the backlog instead.'
+    default: '30'
 
 outputs:
   matches:

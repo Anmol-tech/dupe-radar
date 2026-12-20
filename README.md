@@ -14,21 +14,28 @@ It never closes, merges or blocks anything.
 
 ## Quick start
 
-Add `.github/workflows/dupe-radar.yml`:
+1. Get a free [OpenRouter](https://openrouter.ai) key and add it as a repository secret named `OPENROUTER_API_KEY`.
+2. Add `.github/workflows/dupe-radar.yml`:
 
 ```yaml
 name: Dupe Radar
 on:
-  pull_request_target:
+  pull_request:
     types: [opened, reopened, edited, synchronize]
   issues:
     types: [opened, reopened, edited]
-  workflow_dispatch:
+  schedule:
+    - cron: '*/15 * * * *' # checks PRs from forks (see below)
+  workflow_dispatch: # "Run workflow" button: scan the open backlog
 
 permissions:
   contents: read
   pull-requests: write
   issues: write
+
+concurrency:
+  group: dupe-radar-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
+  cancel-in-progress: true
 
 jobs:
   dupe-radar:
@@ -36,16 +43,26 @@ jobs:
     steps:
       - uses: Anmol-tech/dupe-radar@v1
         with:
-          mode: comment
+          provider: openrouter-decisions
+          model: perplexity/pplx-decider-v1.3:free
+          api-key: ${{ secrets.OPENROUTER_API_KEY }}
 ```
 
-> **Why `pull_request_target`?** It lets the action comment on PRs from forks. That's safe here because Dupe Radar never checks out or runs the PR's code. It only reads titles, descriptions, linked issues and file names through the API.
+That's the setup that scored best in the [accuracy report](docs/ACCURACY.md), and it costs nothing. To run **rules only**, with no key and no AI, delete the three `with:` lines under `provider`.
 
-### With a decision model
+> **Why `pull_request` plus a schedule?** On public repos GitHub now blocks `pull_request_target` by default, and `pull_request` runs for PRs from forks get a read-only token and no secrets. So Dupe Radar checks PRs from your own branches straight away, and a scheduled run every 15 minutes checks new PRs from forks with your repo's normal permissions. Issues are checked straight away either way. Dupe Radar never checks out or runs PR code; it only reads titles, descriptions, linked issues and file names through the API.
+>
+> If you have an Actions policy that allows `pull_request_target`, you can use it instead of `pull_request` and drop the schedule: forks are then checked straight away too.
 
-The rules shortlist candidate pairs; a small, fast model then gives the verdict for each one. It sees titles, descriptions, linked issues and changed-file names only, never code.
+### Choosing a decision model
 
-**Recommended: a local model inside the runner.** No API key, no AI service, and PR/issue text never leaves GitHub's runner. See [examples/dupe-radar-local-model.yml](examples/dupe-radar-local-model.yml): it starts Ollama in the job, caches `qwen2.5:3b` (~1.9 GB), and points Dupe Radar at it.
+The rules shortlist candidate pairs, and a small, fast model then gives the verdict for each one. The model sees titles, descriptions, linked issues and changed-file names only, never code. Without a model, the rules decide alone, which works but raises about 10× more false alarms.
+
+**Recommended: an OpenRouter decision model.** OpenRouter's [Decisions](https://openrouter.ai/models?output_modalities=decisions) models answer a typed question with calibrated probabilities instead of generated text. They take about 0.3 s per pair and cost nothing or about $0.00002. They were the most accurate option in our backtest. The PR text goes in a separate `state` field, and the only possible answers are `duplicate`, `overlaps` or `different`. Other models: `liquid/d1.3`, `typesafe/jev-1.16`.
+
+Free models may keep prompts on the provider side. That's fine for public PRs, but for a private repo, prefer a paid model or a local one.
+
+**A local model inside the runner.** No API key and no AI service: PR and issue text never leaves GitHub's runner. See [examples/dupe-radar-local-model.yml](examples/dupe-radar-local-model.yml). It starts Ollama in the job, caches `qwen2.5:3b` (about 1.9 GB) and points Dupe Radar at it. Expect roughly 10–40 s per pair on a standard CPU runner.
 
 ```yaml
       - uses: Anmol-tech/dupe-radar@v1
@@ -55,29 +72,14 @@ The rules shortlist candidate pairs; a small, fast model then gives the verdict 
           max-model-calls: '5'
 ```
 
-On 10 hand-checked pairs from a busy repo, `qwen2.5:3b` matched a human reading on 8, including rejecting a Linux-vs-Windows look-alike that the rules alone flagged. `llama3.2:3b` called every pair a duplicate, so we don't recommend it. Expect roughly 10–40 s per pair on a standard CPU runner.
-
-Or use a hosted model:
+**Other hosted models:**
 
 ```yaml
       - uses: Anmol-tech/dupe-radar@v1
         with:
-          provider: anthropic # or openai, gemini, ollama
+          provider: anthropic # or openai, gemini, groq, ...
           api-key: ${{ secrets.ANTHROPIC_API_KEY }}
-          max-model-calls: '10'
 ```
-
-**Recommended: a decision model.** OpenRouter's [Decisions](https://openrouter.ai/models?output_modalities=decisions) models answer a typed question with calibrated probabilities instead of generated text: about 0.3 s per pair, and free or about $0.00002. They were the most accurate option in our backtest (see Accuracy). The PR text goes in a separate `state` field, and the only possible answers are `duplicate`, `overlaps` or `different`.
-
-```yaml
-      - uses: Anmol-tech/dupe-radar@v1
-        with:
-          provider: openrouter-decisions
-          model: perplexity/pplx-decider-v1.3:free # free; or liquid/d1.3, typesafe/jev-1.16
-          api-key: ${{ secrets.OPENROUTER_API_KEY }}
-```
-
-Free models may keep prompts on the provider side. That's fine for public PRs, but for a private repo, prefer a paid model or a local one.
 
 **Hosted APIs**
 
@@ -111,8 +113,10 @@ The model only answers the question. The code then decides: Dupe Radar acts only
 
 | Trigger | What happens |
 |---|---|
-| A PR or issue is opened, reopened or edited (and a PR is pushed to) | Compares it with **older** open items of the same kind. If confident, leaves (or updates) **one** comment on the newer item, and/or adds a label. |
-| `workflow_dispatch` / `schedule` | Scans the whole open backlog and writes a table of likely duplicate pairs to the job summary. Comments only if `backlog-comment: true`. |
+| An issue is opened, reopened or edited | Compares it with **older** open issues. If confident, leaves (or updates) **one** comment, and/or adds a label. |
+| A PR from a branch in the repo is opened, reopened, edited or pushed to | The same, compared with older open PRs. |
+| `schedule` (every 15 min) | Checks open PRs from forks with activity in the last `sweep-minutes` (default 30) that don't have a Dupe Radar comment yet. |
+| `workflow_dispatch` | Scans the whole open backlog and writes a table of likely duplicate pairs to the job summary. It comments only if `backlog-comment: true`. |
 | Anything else | Nothing. It is not a required check and never closes or merges. |
 
 ## Inputs
@@ -136,6 +140,7 @@ The model only answers the question. The code then decides: Dupe Radar acts only
 | `base-url` | per provider | API base URL override, e.g. your vLLM or Ollama host |
 | `max-model-calls` | `10` | Cost cap per run |
 | `backlog-comment` | `false` | Comment during backlog scans too |
+| `sweep-minutes` | `30` | On `schedule` runs, check fork PRs active in the last N minutes. Keep it a little above the cron interval. `0` makes `schedule` scan the backlog instead. |
 
 Outputs: `count`, and `matches` (JSON).
 

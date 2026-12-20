@@ -1,6 +1,7 @@
 import { describe, expect, it } from 'vitest';
 import { DEFAULT_IGNORE_PATHS, parseConfig } from '../src/config.js';
-import { MARKER, renderComment, sanitize } from '../src/comment.js';
+import { MARKER, renderComment, sanitize, shownConfidence } from '../src/comment.js';
+import { toItem } from '../src/github.js';
 import { defaultConfig } from '../src/config.js';
 import { Detector } from '../src/rules/detector.js';
 import { item } from './helpers.js';
@@ -30,6 +31,20 @@ describe('parseConfig', () => {
   });
 });
 
+describe('sweep inputs', () => {
+  it('defaults sweep-minutes to 30 and accepts 0', () => {
+    expect(parseConfig(inputs({})).sweepMinutes).toBe(30);
+    expect(parseConfig(inputs({ 'sweep-minutes': '0' })).sweepMinutes).toBe(0);
+  });
+
+  it('keeps fork and last-activity fields from GitHub', () => {
+    const node = { number: 7, title: 't', body: null, createdAt: '2026-12-01T00:00:00Z', updatedAt: '2026-12-02T00:00:00Z', closedAt: null, author: null, isCrossRepository: true };
+    const it7 = toItem('pr', node, { owner: 'o', repo: 'r' });
+    expect(it7.fromFork).toBe(true);
+    expect(it7.updatedAt).toBe('2026-12-02T00:00:00Z');
+  });
+});
+
 describe('comment', () => {
   it('sanitizes untrusted text', () => {
     const s = sanitize('Ping @maintainers <img src=x> see https://evil.example/x | `code`\nnext line');
@@ -46,8 +61,24 @@ describe('comment', () => {
     const matches = new Detector([a, b], defaultConfig()).detect(b);
     const body = renderComment(b, matches, 'not-a-duplicate');
     expect(body.startsWith(MARKER)).toBe(true);
-    expect(body).toContain('| #1 | duplicate |');
+    expect(body).toContain('| #1 Fix crash on empty config file |');
+    expect(body).toMatch(/Both close #99; titles are \d+% similar/);
+    expect(body).toMatch(/\| 9\d% \|/);
+    expect(body).not.toMatch(/\| 100% \|/);
     expect(body).toContain('nothing was closed');
     expect(body).toContain('Checked by: rules only');
+  });
+
+  it('caps shown confidence at 99% and explains a decision model plainly', () => {
+    expect(shownConfidence(1)).toBe('99%');
+    expect(shownConfidence(0.874)).toBe('87%');
+    const a = item({ number: 1, title: 'Crash when config file is empty', body: 'Empty config.json raises JSONDecodeError.' });
+    const b = item({ number: 2, title: 'App crashes on empty config.json', body: 'Empty config.json dies with JSONDecodeError.' });
+    const [candidate] = new Detector([a, b], defaultConfig()).candidates(b);
+    const verdict = { verdict: 'duplicate' as const, confidence: 1, reason: 'Decision model: duplicate 100%, overlaps 0%, different 0%.', source: 'model' as const };
+    const body = renderComment(b, [{ candidate: candidate!, verdict }], 'not-a-duplicate');
+    expect(body).toContain('| #1 Crash when config file is empty | 99% |');
+    expect(body).toContain('A decision model agreed.');
+    expect(body).not.toContain('overlaps 0%');
   });
 });

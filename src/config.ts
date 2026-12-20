@@ -25,6 +25,8 @@ export interface Config {
   maxMatches: number;
   maxModelCalls: number;
   backlogComment: boolean;
+  /** Scheduled runs check PRs from forks updated in the last N minutes (0 = scheduled runs scan the backlog instead). */
+  sweepMinutes: number;
 }
 
 export const ALL_SIGNALS: SignalName[] = ['linked-issue', 'title', 'files', 'body'];
@@ -55,6 +57,7 @@ export function defaultConfig(): Config {
     maxMatches: 3,
     maxModelCalls: 10,
     backlogComment: false,
+    sweepMinutes: 30,
   };
 }
 
@@ -123,5 +126,6 @@ export function parseConfig(get: (name: string) => string): Config {
     maxMatches: num('max-matches', get('max-matches'), d.maxMatches, 1, 10),
     maxModelCalls: num('max-model-calls', get('max-model-calls'), d.maxModelCalls, 0, 200),
     backlogComment: get('backlog-comment').trim().toLowerCase() === 'true',
+    sweepMinutes: num('sweep-minutes', get('sweep-minutes'), d.sweepMinutes, 0, 10080),
   };
 }

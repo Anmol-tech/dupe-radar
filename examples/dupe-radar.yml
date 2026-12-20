@@ -1,15 +1,18 @@
 # Copy to .github/workflows/dupe-radar.yml in your repository.
+# Add a free OpenRouter key as the repository secret OPENROUTER_API_KEY.
+# Dupe Radar never checks out or runs PR code; it only reads metadata through the API.
 name: Dupe Radar
 on:
-  # pull_request_target (not pull_request) so it can comment on PRs from forks.
-  # Safe here: Dupe Radar never checks out or runs the PR's code; it only reads metadata through the API.
-  pull_request_target:
+  # pull_request checks PRs from branches in this repo straight away. PRs from forks get a read-only
+  # token on pull_request, so the scheduled run below checks those. (GitHub blocks pull_request_target
+  # on public repos by default; if your Actions policy allows it, you can use it instead and drop the schedule.)
+  pull_request:
     types: [opened, reopened, edited, synchronize]
   issues:
     types: [opened, reopened, edited]
-  workflow_dispatch: # "Run workflow" button: scan the existing backlog (job summary only)
-  # schedule:
-  #   - cron: '0 6 * * 1'
+  schedule:
+    - cron: '*/15 * * * *' # fork PRs active in the last `sweep-minutes` (default 30)
+  workflow_dispatch: # "Run workflow" button: scan the open backlog (job summary only)
 
 permissions:
   contents: read
@@ -27,4 +30,7 @@ jobs:
       - uses: Anmol-tech/dupe-radar@v1
         with:
           mode: comment # comment | label | both | dry-run
-          threshold: '0.85'
+          # Remove the next three lines for rules only (no key, no AI).
+          provider: openrouter-decisions
+          model: perplexity/pplx-decider-v1.3:free
+          api-key: ${{ secrets.OPENROUTER_API_KEY }}

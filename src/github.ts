@@ -14,7 +14,9 @@ interface RawNode {
   title: string;
   body: string | null;
   createdAt: string;
+  updatedAt?: string;
   closedAt: string | null;
+  isCrossRepository?: boolean;
   author: { login: string } | null;
   labels?: { nodes: { name: string }[] };
   files?: { nodes: { path: string }[] } | null;
@@ -41,11 +43,13 @@ export function toItem(kind: Item['kind'], n: RawNode, repo: RepoRef): Item {
     closingRefs: refs.closing.filter((x) => x !== n.number),
     mentions: refs.mentions.filter((x) => x !== n.number),
     labels: (n.labels?.nodes ?? []).map((l) => l.name),
+    ...(n.updatedAt ? { updatedAt: n.updatedAt } : {}),
+    ...(n.isCrossRepository !== undefined ? { fromFork: n.isCrossRepository } : {}),
   };
 }
 
-const COMMON = `number title body createdAt closedAt author { login } labels(first: 20) { nodes { name } }`;
-const PR_FIELDS = `${COMMON} files(first: ${FILES_PER_PR}) { nodes { path } }`;
+const COMMON = `number title body createdAt updatedAt closedAt author { login } labels(first: 20) { nodes { name } }`;
+const PR_FIELDS = `${COMMON} isCrossRepository files(first: ${FILES_PER_PR}) { nodes { path } }`;
 
 /** Fetch open PRs or issues, newest first, up to `limit`. */
 export async function fetchOpen(octokit: Octokit, repo: RepoRef, kind: Item['kind'], limit: number): Promise<Item[]> {
@@ -87,12 +91,17 @@ export async function fetchItem(octokit: Octokit, repo: RepoRef, kind: Item['kin
   return toItem(kind, res.repository.item, repo);
 }
 
-/** Create Dupe Radar's comment on an item, or update it in place if one with `marker` already exists. */
-export async function upsertComment(octokit: Octokit, repo: RepoRef, number: number, marker: string, body: string): Promise<'created' | 'updated' | 'unchanged'> {
+/** Dupe Radar's own comment on an item, if it has one. */
+export async function findOwnComment(octokit: Octokit, repo: RepoRef, number: number, marker: string) {
   const comments = await octokit.paginate(octokit.rest.issues.listComments, {
     owner: repo.owner, repo: repo.repo, issue_number: number, per_page: 100,
   });
-  const mine = comments.find((c) => c.body?.startsWith(marker) && c.user?.type === 'Bot');
+  return comments.find((c) => c.body?.startsWith(marker) && c.user?.type === 'Bot') ?? null;
+}
+
+/** Create Dupe Radar's comment on an item, or update it in place if one with `marker` already exists. */
+export async function upsertComment(octokit: Octokit, repo: RepoRef, number: number, marker: string, body: string): Promise<'created' | 'updated' | 'unchanged'> {
+  const mine = await findOwnComment(octokit, repo, number, marker);
   if (mine) {
     if (mine.body === body) return 'unchanged';
     await octokit.rest.issues.updateComment({ owner: repo.owner, repo: repo.repo, comment_id: mine.id, body });

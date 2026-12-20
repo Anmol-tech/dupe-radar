@@ -1,4 +1,5 @@
-import type { Item, Match } from './types.js';
+import { explainSignals } from './rules/detector.js';
+import type { Item, Match, Verdict } from './types.js';
 
 export const MARKER = '<!-- dupe-radar -->';
 
@@ -21,16 +22,28 @@ export function sanitize(text: string, max = 240): string {
 
 const NOUN: Record<Item['kind'], string> = { pr: 'pull request', issue: 'issue' };
 
+/** Shown confidence never reaches 100%: a hint, not a certainty. */
+export function shownConfidence(c: number): string {
+  return `${Math.min(99, Math.round(c * 100))}%`;
+}
+
+/** The model's part of the "Why" cell. Decision models return only probabilities, so say it agreed. */
+function modelNote(v: Verdict): string {
+  if (v.source !== 'model') return '';
+  if (/^Decision model:/.test(v.reason)) return ' A decision model agreed.';
+  return ` Model: ${sanitize(v.reason, 160)}`;
+}
+
 export function renderComment(target: Item, matches: Match[], ignoreLabel: string): string {
   const noun = NOUN[target.kind];
   const lines = [
     MARKER,
     `**Dupe Radar:** this ${noun} looks similar to ${matches.length === 1 ? 'an existing one' : 'existing ones'}.`,
     '',
-    '| | Verdict | Confidence | Why |',
-    '|---|---|---|---|',
+    '| Similar to | Confidence | Why |',
+    '|---|---|---|',
     ...matches.map(({ candidate, verdict }) =>
-      `| #${candidate.other.number} | ${verdict.verdict} | ${Math.round(verdict.confidence * 100)}% | ${sanitize(verdict.reason)} |`,
+      `| #${candidate.other.number} ${sanitize(candidate.other.title, 80)} | ${shownConfidence(verdict.confidence)} | ${explainSignals(candidate)}${modelNote(verdict)} |`,
     ),
     '',
     `<sub>This is an automated hint; nothing was closed or merged. If the ${noun}s are different, a maintainer can add the \`${ignoreLabel}\` label and Dupe Radar will leave it alone. Checked by: ${matches.some((m) => m.verdict.source === 'model') ? 'rules + model' : 'rules only'}.</sub>`,

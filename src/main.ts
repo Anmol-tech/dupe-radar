@@ -5,7 +5,7 @@ import { type Config, parseConfig } from './config.js';
 import { Budget, decide } from './decide.js';
 import { createJudge } from './providers/index.js';
 import type { Judge } from './providers/types.js';
-import { type Octokit, addLabel, fetchItem, fetchOpen, upsertComment } from './github.js';
+import { type Octokit, addLabel, fetchItem, fetchOpen, findOwnComment, upsertComment } from './github.js';
 import { Detector } from './rules/detector.js';
 import type { Item, Match, RepoRef } from './types.js';
 
@@ -41,11 +41,17 @@ async function run(): Promise<void> {
     if (!raw || (kind === 'issue' && raw.pull_request)) return core.info('No PR/issue in the event payload; nothing to do.');
     if (payload.action && !ITEM_ACTIONS.has(payload.action)) return core.info(`Ignoring "${payload.action}" event.`);
     if (raw.state !== 'open') return core.info(`#${raw.number} is not open; nothing to do.`);
+    if (eventName === 'pull_request' && raw.head?.repo?.full_name !== `${repo.owner}/${repo.repo}`) {
+      // GitHub gives pull_request runs from forks a read-only token and no secrets: leave it to the scheduled sweep.
+      return core.info(`#${raw.number} comes from a fork; the scheduled sweep will check it.`);
+    }
     matches = await checkOne(octokit, repo, ctx, kind, raw.number as number);
+  } else if (eventName === 'schedule' && config.sweepMinutes > 0) {
+    matches = await sweepForks(octokit, repo, ctx);
   } else if (BACKLOG_EVENTS.has(eventName)) {
     matches = await scanBacklog(octokit, repo, ctx);
   } else {
-    core.warning(`Dupe Radar does not handle "${eventName}" events. Use pull_request_target, issues, schedule or workflow_dispatch.`);
+    core.warning(`Dupe Radar does not handle "${eventName}" events. Use pull_request, pull_request_target, issues, schedule or workflow_dispatch.`);
   }
 
   if (judge) {
@@ -92,6 +98,34 @@ async function checkOne(octokit: Octokit, repo: RepoRef, run: Run, kind: Item['k
 
   await act(octokit, repo, config, target, matches);
   return matches;
+}
+
+/**
+ * Scheduled sweep: check open PRs from forks with activity in the last `sweep-minutes`.
+ * Scheduled runs get the repo's own token and secrets, so they can comment on fork PRs safely
+ * (no PR code is ever checked out). PRs that already carry our comment are skipped.
+ */
+async function sweepForks(octokit: Octokit, repo: RepoRef, run: Run): Promise<Match[]> {
+  const { config } = run;
+  const pool = await loadPool(octokit, repo, config, 'pr');
+  const cutoff = Date.now() - config.sweepMinutes * 60_000;
+  const recent = pool.filter((p) => p.fromFork && p.updatedAt && Date.parse(p.updatedAt) >= cutoff);
+  core.info(`Sweep: ${recent.length} PR(s) from forks active in the last ${config.sweepMinutes} min.`);
+  const detector = new Detector(pool, config);
+  const all: Match[] = [];
+  for (const target of recent) {
+    if (await findOwnComment(octokit, repo, target.number, MARKER)) {
+      core.info(`#${target.number}: already has a Dupe Radar comment; skipped.`);
+      continue;
+    }
+    const shortlist = detector.candidates(target);
+    core.startGroup(`#${target.number}: ${shortlist.length} shortlisted candidate(s)`);
+    const matches = await decide(detector, shortlist, config, run.judge, run.budget, log);
+    core.endGroup();
+    await act(octokit, repo, config, target, matches);
+    all.push(...matches);
+  }
+  return all;
 }
 
 async function scanBacklog(octokit: Octokit, repo: RepoRef, run: Run): Promise<Match[]> {

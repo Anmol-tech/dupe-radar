@@ -16,6 +16,10 @@ export interface Item {
   labels: string[];
   /** Set for merged PRs (history replay uses it: two merged PRs are almost never duplicates). */
   mergedAt?: string | null;
+  /** Last activity time (live runs only). */
+  updatedAt?: string;
+  /** PR opened from a fork (live runs only). Fork PRs get no write token on `pull_request`, so the sweep handles them. */
+  fromFork?: boolean;
 }
 
 export interface RepoRef {

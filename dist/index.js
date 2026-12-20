@@ -23887,6 +23887,330 @@ var require_github = __commonJS({
 var core = __toESM(require_core(), 1);
 var github = __toESM(require_github(), 1);
 
+// src/rules/links.ts
+var KEYWORD = String.raw`(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)`;
+var REF = String.raw`(?:(?<slug>[\w.-]+\/[\w.-]+)?#(?<num>\d{1,7})|https?:\/\/github\.com\/(?<urlslug>[\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(?<urlnum>\d{1,7}))`;
+var REF_RE = () => new RegExp(String.raw`(?<![\w&/])${REF}\b`, "gi");
+var CLOSING_RE = () => new RegExp(String.raw`\b${KEYWORD}\s*:?\s+((?:${REF}(?:\s*(?:,|and|&)\s*)?)+)`, "gi");
+function sameRepo(slug, repo) {
+  if (!slug) return true;
+  if (!repo) return false;
+  return slug.toLowerCase() === `${repo.owner}/${repo.repo}`.toLowerCase();
+}
+function refsIn(text, repo) {
+  const out = [];
+  for (const m of text.matchAll(REF_RE())) {
+    const g = m.groups ?? {};
+    const slug = g.num !== void 0 ? g.slug : g.urlslug;
+    const num2 = Number(g.num ?? g.urlnum);
+    if (sameRepo(slug, repo) && num2 > 0) out.push(num2);
+  }
+  return out;
+}
+function stripNonProse(text) {
+  return text.replace(/<!--[\s\S]*?-->/g, " ").replace(/```[\s\S]*?```/g, " ").replace(/~~~[\s\S]*?~~~/g, " ").replace(/`[^`\n]*`/g, " ");
+}
+function extractRefs(text, repo) {
+  const prose = stripNonProse(text);
+  const closing = /* @__PURE__ */ new Set();
+  for (const m of prose.matchAll(CLOSING_RE())) {
+    for (const n of refsIn(m[1] ?? "", repo)) closing.add(n);
+  }
+  const mentions = new Set(refsIn(prose, repo));
+  return { closing: [...closing].sort((a, b) => a - b), mentions: [...mentions].sort((a, b) => a - b) };
+}
+
+// src/rules/text.ts
+var STOP = new Set(
+  `a an the and or but if then else of to in on at by for with from into onto over under as is are was were be been being
+   it its this that these those there here we you i me my our your their they them he she his her not no do does did done
+   can could should would will shall may might must just also so very too than via per when where which who what why how
+   all any some each more most other such only own same up down out off again further once about after before while
+   pr issue please pull request feat fix fixes fixed chore refactor docs doc test tests ci build perf style wip draft
+   bug feature update updates updated add adds added make use using used uses support new`.split(/\s+/).filter(Boolean)
+);
+function stem(w) {
+  if (w.length <= 3) return w;
+  let s = w;
+  if (/(ies|ied)$/.test(s)) s = `${s.slice(0, -3)}y`;
+  else if (/(ing|ed)$/.test(s) && s.replace(/(ing|ed)$/, "").length >= 3) {
+    s = s.replace(/(ing|ed)$/, "");
+    if (/([^aeiouls])\1$/.test(s)) s = s.slice(0, -1);
+  } else if (/(s|x|z|ch|sh)es$/.test(s)) s = s.slice(0, -2);
+  else if (/[^su]s$/.test(s)) s = s.slice(0, -1);
+  if (s.length > 4 && s.endsWith("e")) s = s.slice(0, -1);
+  return s;
+}
+function tokenize(text) {
+  const versions = [...text.matchAll(/(?<![\w.])v?(\d+(?:\.\d+){1,3})(?![\w.]*\d)/gi)].map((m) => `v${m[1]}`);
+  const words = text.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !/^\d+$/.test(w) && !STOP.has(w));
+  return [...words.map(stem).filter((w) => !STOP.has(w)), ...versions];
+}
+function cleanBody(body) {
+  return stripNonProse(body).replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/https?:\/\/\S+/g, " ").split("\n").filter((l) => !/^\s*(#{1,6}\s|[-*]\s*\[[ xX]\]|>\s)/.test(l)).join("\n").slice(0, 4e3);
+}
+var Idf = class {
+  df = /* @__PURE__ */ new Map();
+  n = 0;
+  add(terms) {
+    this.n++;
+    for (const t of new Set(terms)) this.df.set(t, (this.df.get(t) ?? 0) + 1);
+  }
+  /** Smoothed IDF: rare terms ≈ log(N), terms in every document ≈ small but positive. */
+  weight(t) {
+    const df = this.df.get(t) ?? 0;
+    return Math.log(1 + (this.n + 1) / (df + 1));
+  }
+  get size() {
+    return this.n;
+  }
+};
+function tfidf(tokens, idf) {
+  const w = /* @__PURE__ */ new Map();
+  for (const t of tokens) w.set(t, (w.get(t) ?? 0) + 1);
+  for (const [t, c] of w) w.set(t, (1 + Math.log(c)) * idf.weight(t));
+  return { w, norm: Math.hypot(...w.values()) };
+}
+function cosVec(a, b) {
+  if (!a.norm || !b.norm) return 0;
+  const [small, big] = a.w.size <= b.w.size ? [a, b] : [b, a];
+  let dot = 0;
+  for (const [t, x] of small.w) dot += x * (big.w.get(t) ?? 0);
+  return Math.min(1, dot / (a.norm * b.norm));
+}
+function weightedJaccard(a, b, idf) {
+  const sa = new Set(a);
+  const sb = new Set(b);
+  if (!sa.size || !sb.size) return { score: 0, containment: 0, shared: [], union: sa.size + sb.size };
+  let inter = 0;
+  let union = 0;
+  let wa = 0;
+  let wb = 0;
+  const shared = [];
+  const all = /* @__PURE__ */ new Set([...sa, ...sb]);
+  for (const x of all) {
+    const w = idf.weight(x);
+    union += w;
+    if (sa.has(x)) wa += w;
+    if (sb.has(x)) wb += w;
+    if (sa.has(x) && sb.has(x)) {
+      inter += w;
+      shared.push(x);
+    }
+  }
+  return {
+    score: union ? inter / union : 0,
+    // Weighted share of the smaller change that the other one also touches.
+    containment: Math.min(wa, wb) ? inter / Math.min(wa, wb) : 0,
+    shared,
+    union: all.size
+  };
+}
+function globToRegExp(glob) {
+  let g = glob.trim().replace(/^\.\//, "");
+  if (!g.includes("/")) g = `**/${g}`;
+  let re = "";
+  for (let i = 0; i < g.length; i++) {
+    const c = g[i];
+    if (c === "*") {
+      if (g[i + 1] === "*") {
+        const slash = g[i + 2] === "/";
+        re += slash ? "(?:.*/)?" : ".*";
+        i += slash ? 2 : 1;
+      } else re += "[^/]*";
+    } else if (c === "?") re += "[^/]";
+    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
+  }
+  return new RegExp(`^${re}$`);
+}
+function pathFilter(globs) {
+  const res = globs.map(globToRegExp);
+  return (p) => !res.some((r) => r.test(p));
+}
+
+// src/rules/detector.ts
+var WEIGHTS = {
+  pr: { "linked-issue": 0.9, title: 0.75, files: 0.7, body: 0.5 },
+  issue: { "linked-issue": 0.9, title: 0.75, files: 0, body: 0.7 }
+};
+var FLOOR = {
+  "linked-issue": 0.01,
+  title: 0.35,
+  files: 0.2,
+  body: 0.3
+};
+var MIN_BODY_TOKENS = 5;
+var TEMPLATE_LINE_SHARE = 0.05;
+var DISJOINT_FILES_FACTOR = 0.75;
+var MAX_CANDIDATES = 10;
+var pct = (x) => `${Math.round(x * 100)}%`;
+var Detector = class {
+  constructor(pool, config) {
+    this.pool = pool;
+    this.config = config;
+    this.keepPath = pathFilter(config.ignorePaths);
+    this.enabled = new Set(config.signals);
+    this.skipAuthors = new Set(config.skipAuthors.map((a) => a.toLowerCase()));
+    this.learnTemplate();
+    for (const it of pool) this.index(it);
+  }
+  textIdf = new Idf();
+  fileIdf = new Idf();
+  prepared = /* @__PURE__ */ new Map();
+  keepPath;
+  enabled;
+  skipAuthors;
+  templateLines = /* @__PURE__ */ new Set();
+  key(it) {
+    return `${it.kind}#${it.number}`;
+  }
+  /** Lines that recur across many descriptions (issue forms, PR templates, bot reports). */
+  learnTemplate() {
+    const df = /* @__PURE__ */ new Map();
+    for (const it of this.pool) {
+      for (const l of new Set(bodyLines(it.body))) df.set(l, (df.get(l) ?? 0) + 1);
+    }
+    const min = Math.max(3, Math.ceil(this.pool.length * TEMPLATE_LINE_SHARE));
+    for (const [l, n] of df) if (n >= min) this.templateLines.add(l);
+  }
+  /** Description with PR-template noise and pool-wide template lines removed. */
+  body(it) {
+    if (!this.templateLines.size) return cleanBody(it.body);
+    return cleanBody(it.body).split("\n").filter((l) => !this.templateLines.has(lineKey(l))).join("\n");
+  }
+  index(it) {
+    this.textIdf.add(tokenize(`${it.title}
+${this.body(it)}`));
+    if (it.kind === "pr") this.fileIdf.add(it.files.filter(this.keepPath));
+  }
+  prep(it) {
+    const k = this.key(it);
+    let p = this.prepared.get(k);
+    if (!p) {
+      const bodyTokens = tokenize(this.body(it));
+      p = {
+        item: it,
+        title: tfidf(tokenize(it.title), this.textIdf),
+        body: tfidf(bodyTokens, this.textIdf),
+        bodyTokens: bodyTokens.length,
+        files: it.files.filter(this.keepPath),
+        closing: new Set(it.closingRefs),
+        mentions: new Set(it.mentions)
+      };
+      this.prepared.set(k, p);
+    }
+    return p;
+  }
+  ignored(it) {
+    return this.skipAuthors.has(it.author.toLowerCase()) || it.labels.includes(this.config.ignoreLabel);
+  }
+  /** Why a pair is not even considered, or null if it is eligible. */
+  eligibility(target, other) {
+    if (other.kind !== target.kind) return "different kinds";
+    if (other.number === target.number) return "same item";
+    if (Date.parse(other.createdAt) >= Date.parse(target.createdAt)) return "other is newer";
+    if (this.ignored(other)) return "other is ignored";
+    if (target.mentions.includes(other.number) || other.mentions.includes(target.number)) return "already linked";
+    return null;
+  }
+  /** Score one eligible pair. Returns all signals that cleared their noise floor. */
+  score(target, other) {
+    const a = this.prep(target);
+    const b = this.prep(other);
+    const signals = [];
+    if (this.enabled.has("linked-issue")) {
+      const sharedClosing = [...a.closing].filter((n) => b.closing.has(n));
+      const sharedRefs = [...a.mentions].filter((n) => b.mentions.has(n));
+      if (sharedClosing.length) {
+        signals.push({ name: "linked-issue", score: 1, detail: `both close ${refs(sharedClosing)}` });
+      } else if (sharedRefs.some((n) => a.closing.has(n) || b.closing.has(n))) {
+        signals.push({ name: "linked-issue", score: 0.6, detail: `both reference ${refs(sharedRefs)}, which one of them closes` });
+      } else if (sharedRefs.length) {
+        signals.push({ name: "linked-issue", score: 0.4, detail: `both reference ${refs(sharedRefs)}` });
+      }
+    }
+    if (this.enabled.has("title")) {
+      const s = cosVec(a.title, b.title);
+      if (s >= FLOOR.title) signals.push({ name: "title", score: s, detail: `titles are ${pct(s)} similar` });
+    }
+    let disjointFiles = false;
+    if (this.enabled.has("files") && target.kind === "pr" && a.files.length && b.files.length) {
+      const j = weightedJaccard(a.files, b.files, this.fileIdf);
+      disjointFiles = j.shared.length === 0;
+      const s = (j.score + j.containment) / 2;
+      if (s >= FLOOR.files) {
+        signals.push({
+          name: "files",
+          score: s,
+          detail: `${j.shared.length} of ${j.union} changed files are shared (${pct(s)} after down-weighting commonly touched files)`
+        });
+      }
+    }
+    if (this.enabled.has("body") && a.bodyTokens >= MIN_BODY_TOKENS && b.bodyTokens >= MIN_BODY_TOKENS) {
+      const s = cosVec(a.body, b.body);
+      if (s >= FLOOR.body) signals.push({ name: "body", score: s, detail: `descriptions are ${pct(s)} similar` });
+    }
+    const w = WEIGHTS[target.kind];
+    const miss = signals.reduce((m, s) => m * (1 - w[s.name] * s.score), 1);
+    signals.sort((x, y) => w[y.name] * y.score - w[x.name] * x.score);
+    let score = 1 - miss;
+    const penalties = [];
+    const closeSameIssue = signals.some((s) => s.name === "linked-issue" && s.score === 1);
+    if (disjointFiles && !closeSameIssue) {
+      score *= DISJOINT_FILES_FACTOR;
+      penalties.push("but they change no files in common");
+    }
+    return { target, other, signals, penalties, score };
+  }
+  /**
+   * Shortlist: older eligible items whose rules score clears the shortlist threshold, best first.
+   * `among` restricts the comparison set (the backtest passes "PRs open at the time").
+   */
+  candidates(target, among = this.pool) {
+    if (this.ignored(target)) return [];
+    const out = [];
+    for (const other of among) {
+      if (this.eligibility(target, other)) continue;
+      const c = this.score(target, other);
+      if (c.score >= this.config.shortlistThreshold) out.push(c);
+    }
+    return out.sort((x, y) => y.score - x.score).slice(0, MAX_CANDIDATES);
+  }
+  /** Rules-only verdict: the combined score is the confidence. */
+  rulesVerdict(c) {
+    const verdict = c.score >= this.config.threshold ? "duplicate" : c.score >= this.config.shortlistThreshold ? "overlaps" : "different";
+    return { verdict, confidence: round(c.score), reason: explainSignals(c), source: "rules" };
+  }
+  /** Confident matches for one target, best first, at most `maxMatches`. */
+  detect(target) {
+    return this.candidates(target).map((candidate) => ({ candidate, verdict: this.rulesVerdict(candidate) })).filter((m) => m.verdict.verdict === "duplicate" && m.verdict.confidence >= this.config.threshold).slice(0, this.config.maxMatches);
+  }
+  /** Every confident match in the pool, each item compared only with items older than it. */
+  scanAll() {
+    return this.pool.flatMap((t) => this.detect(t));
+  }
+};
+function bodyLines(body) {
+  return cleanBody(body).split("\n").map(lineKey).filter((l) => l.length >= 12);
+}
+function lineKey(line) {
+  return line.toLowerCase().replace(/\d+/g, "0").replace(/\s+/g, " ").trim();
+}
+function refs(ns) {
+  return ns.slice(0, 3).map((n) => `#${n}`).join(", ");
+}
+function capitalize(s) {
+  return s.charAt(0).toUpperCase() + s.slice(1);
+}
+function round(x) {
+  return Math.round(x * 1e3) / 1e3;
+}
+function explainSignals(c) {
+  if (!c.signals.length) return "No shared signals.";
+  const parts = c.signals.map((s) => s.detail).join("; ");
+  return `${capitalize(parts)}${c.penalties.length ? `, ${c.penalties.join(", ")}` : ""}.`;
+}
+
 // src/comment.ts
 var MARKER = "<!-- dupe-radar -->";
 function sanitize(text, max = 240) {
@@ -23895,16 +24219,24 @@ function sanitize(text, max = 240) {
   return s;
 }
 var NOUN = { pr: "pull request", issue: "issue" };
+function shownConfidence(c) {
+  return `${Math.min(99, Math.round(c * 100))}%`;
+}
+function modelNote(v) {
+  if (v.source !== "model") return "";
+  if (/^Decision model:/.test(v.reason)) return " A decision model agreed.";
+  return ` Model: ${sanitize(v.reason, 160)}`;
+}
 function renderComment(target, matches, ignoreLabel) {
   const noun = NOUN[target.kind];
   const lines = [
     MARKER,
     `**Dupe Radar:** this ${noun} looks similar to ${matches.length === 1 ? "an existing one" : "existing ones"}.`,
     "",
-    "| | Verdict | Confidence | Why |",
-    "|---|---|---|---|",
+    "| Similar to | Confidence | Why |",
+    "|---|---|---|",
     ...matches.map(
-      ({ candidate, verdict }) => `| #${candidate.other.number} | ${verdict.verdict} | ${Math.round(verdict.confidence * 100)}% | ${sanitize(verdict.reason)} |`
+      ({ candidate, verdict }) => `| #${candidate.other.number} ${sanitize(candidate.other.title, 80)} | ${shownConfidence(verdict.confidence)} | ${explainSignals(candidate)}${modelNote(verdict)} |`
     ),
     "",
     `<sub>This is an automated hint; nothing was closed or merged. If the ${noun}s are different, a maintainer can add the \`${ignoreLabel}\` label and Dupe Radar will leave it alone. Checked by: ${matches.some((m) => m.verdict.source === "model") ? "rules + model" : "rules only"}.</sub>`
@@ -23992,7 +24324,8 @@ function defaultConfig() {
     maxItems: 1e3,
     maxMatches: 3,
     maxModelCalls: 10,
-    backlogComment: false
+    backlogComment: false,
+    sweepMinutes: 30
   };
 }
 function defaultThreshold(provider) {
@@ -24046,7 +24379,8 @@ function parseConfig(get) {
     maxItems: num("max-items", get("max-items"), d.maxItems, 1, 2e4),
     maxMatches: num("max-matches", get("max-matches"), d.maxMatches, 1, 10),
     maxModelCalls: num("max-model-calls", get("max-model-calls"), d.maxModelCalls, 0, 200),
-    backlogComment: get("backlog-comment").trim().toLowerCase() === "true"
+    backlogComment: get("backlog-comment").trim().toLowerCase() === "true",
+    sweepMinutes: num("sweep-minutes", get("sweep-minutes"), d.sweepMinutes, 0, 10080)
   };
 }
 
@@ -24474,39 +24808,6 @@ function createJudge(config, fetchImpl) {
   }
 }
 
-// src/rules/links.ts
-var KEYWORD = String.raw`(?:close[sd]?|fix(?:e[sd])?|resolve[sd]?)`;
-var REF = String.raw`(?:(?<slug>[\w.-]+\/[\w.-]+)?#(?<num>\d{1,7})|https?:\/\/github\.com\/(?<urlslug>[\w.-]+\/[\w.-]+)\/(?:issues|pull)\/(?<urlnum>\d{1,7}))`;
-var REF_RE = () => new RegExp(String.raw`(?<![\w&/])${REF}\b`, "gi");
-var CLOSING_RE = () => new RegExp(String.raw`\b${KEYWORD}\s*:?\s+((?:${REF}(?:\s*(?:,|and|&)\s*)?)+)`, "gi");
-function sameRepo(slug, repo) {
-  if (!slug) return true;
-  if (!repo) return false;
-  return slug.toLowerCase() === `${repo.owner}/${repo.repo}`.toLowerCase();
-}
-function refsIn(text, repo) {
-  const out = [];
-  for (const m of text.matchAll(REF_RE())) {
-    const g = m.groups ?? {};
-    const slug = g.num !== void 0 ? g.slug : g.urlslug;
-    const num2 = Number(g.num ?? g.urlnum);
-    if (sameRepo(slug, repo) && num2 > 0) out.push(num2);
-  }
-  return out;
-}
-function stripNonProse(text) {
-  return text.replace(/<!--[\s\S]*?-->/g, " ").replace(/```[\s\S]*?```/g, " ").replace(/~~~[\s\S]*?~~~/g, " ").replace(/`[^`\n]*`/g, " ");
-}
-function extractRefs(text, repo) {
-  const prose = stripNonProse(text);
-  const closing = /* @__PURE__ */ new Set();
-  for (const m of prose.matchAll(CLOSING_RE())) {
-    for (const n of refsIn(m[1] ?? "", repo)) closing.add(n);
-  }
-  const mentions = new Set(refsIn(prose, repo));
-  return { closing: [...closing].sort((a, b) => a - b), mentions: [...mentions].sort((a, b) => a - b) };
-}
-
 // src/github.ts
 var FILES_PER_PR = 100;
 var PR_PAGE = 50;
@@ -24526,11 +24827,13 @@ ${body}`, repo);
     files: (n.files?.nodes ?? []).map((f) => f.path),
     closingRefs: refs2.closing.filter((x) => x !== n.number),
     mentions: refs2.mentions.filter((x) => x !== n.number),
-    labels: (n.labels?.nodes ?? []).map((l) => l.name)
+    labels: (n.labels?.nodes ?? []).map((l) => l.name),
+    ...n.updatedAt ? { updatedAt: n.updatedAt } : {},
+    ...n.isCrossRepository !== void 0 ? { fromFork: n.isCrossRepository } : {}
   };
 }
-var COMMON = `number title body createdAt closedAt author { login } labels(first: 20) { nodes { name } }`;
-var PR_FIELDS = `${COMMON} files(first: ${FILES_PER_PR}) { nodes { path } }`;
+var COMMON = `number title body createdAt updatedAt closedAt author { login } labels(first: 20) { nodes { name } }`;
+var PR_FIELDS = `${COMMON} isCrossRepository files(first: ${FILES_PER_PR}) { nodes { path } }`;
 async function fetchOpen(octokit, repo, kind, limit) {
   const conn = kind === "pr" ? "pullRequests" : "issues";
   const fields = kind === "pr" ? PR_FIELDS : COMMON;
@@ -24567,14 +24870,17 @@ async function fetchItem(octokit, repo, kind, number) {
   const res = await octokit.graphql(query, { owner: repo.owner, repo: repo.repo, number });
   return toItem(kind, res.repository.item, repo);
 }
-async function upsertComment(octokit, repo, number, marker, body) {
+async function findOwnComment(octokit, repo, number, marker) {
   const comments = await octokit.paginate(octokit.rest.issues.listComments, {
     owner: repo.owner,
     repo: repo.repo,
     issue_number: number,
     per_page: 100
   });
-  const mine = comments.find((c) => c.body?.startsWith(marker) && c.user?.type === "Bot");
+  return comments.find((c) => c.body?.startsWith(marker) && c.user?.type === "Bot") ?? null;
+}
+async function upsertComment(octokit, repo, number, marker, body) {
+  const mine = await findOwnComment(octokit, repo, number, marker);
   if (mine) {
     if (mine.body === body) return "unchanged";
     await octokit.rest.issues.updateComment({ owner: repo.owner, repo: repo.repo, comment_id: mine.id, body });
@@ -24585,294 +24891,6 @@ async function upsertComment(octokit, repo, number, marker, body) {
 }
 async function addLabel(octokit, repo, number, label) {
   await octokit.rest.issues.addLabels({ owner: repo.owner, repo: repo.repo, issue_number: number, labels: [label] });
-}
-
-// src/rules/text.ts
-var STOP = new Set(
-  `a an the and or but if then else of to in on at by for with from into onto over under as is are was were be been being
-   it its this that these those there here we you i me my our your their they them he she his her not no do does did done
-   can could should would will shall may might must just also so very too than via per when where which who what why how
-   all any some each more most other such only own same up down out off again further once about after before while
-   pr issue please pull request feat fix fixes fixed chore refactor docs doc test tests ci build perf style wip draft
-   bug feature update updates updated add adds added make use using used uses support new`.split(/\s+/).filter(Boolean)
-);
-function stem(w) {
-  if (w.length <= 3) return w;
-  let s = w;
-  if (/(ies|ied)$/.test(s)) s = `${s.slice(0, -3)}y`;
-  else if (/(ing|ed)$/.test(s) && s.replace(/(ing|ed)$/, "").length >= 3) {
-    s = s.replace(/(ing|ed)$/, "");
-    if (/([^aeiouls])\1$/.test(s)) s = s.slice(0, -1);
-  } else if (/(s|x|z|ch|sh)es$/.test(s)) s = s.slice(0, -2);
-  else if (/[^su]s$/.test(s)) s = s.slice(0, -1);
-  if (s.length > 4 && s.endsWith("e")) s = s.slice(0, -1);
-  return s;
-}
-function tokenize(text) {
-  const versions = [...text.matchAll(/(?<![\w.])v?(\d+(?:\.\d+){1,3})(?![\w.]*\d)/gi)].map((m) => `v${m[1]}`);
-  const words = text.replace(/([a-z])([A-Z])/g, "$1 $2").toLowerCase().split(/[^a-z0-9]+/).filter((w) => w.length > 1 && !/^\d+$/.test(w) && !STOP.has(w));
-  return [...words.map(stem).filter((w) => !STOP.has(w)), ...versions];
-}
-function cleanBody(body) {
-  return stripNonProse(body).replace(/!\[[^\]]*\]\([^)]*\)/g, " ").replace(/https?:\/\/\S+/g, " ").split("\n").filter((l) => !/^\s*(#{1,6}\s|[-*]\s*\[[ xX]\]|>\s)/.test(l)).join("\n").slice(0, 4e3);
-}
-var Idf = class {
-  df = /* @__PURE__ */ new Map();
-  n = 0;
-  add(terms) {
-    this.n++;
-    for (const t of new Set(terms)) this.df.set(t, (this.df.get(t) ?? 0) + 1);
-  }
-  /** Smoothed IDF: rare terms ≈ log(N), terms in every document ≈ small but positive. */
-  weight(t) {
-    const df = this.df.get(t) ?? 0;
-    return Math.log(1 + (this.n + 1) / (df + 1));
-  }
-  get size() {
-    return this.n;
-  }
-};
-function tfidf(tokens, idf) {
-  const w = /* @__PURE__ */ new Map();
-  for (const t of tokens) w.set(t, (w.get(t) ?? 0) + 1);
-  for (const [t, c] of w) w.set(t, (1 + Math.log(c)) * idf.weight(t));
-  return { w, norm: Math.hypot(...w.values()) };
-}
-function cosVec(a, b) {
-  if (!a.norm || !b.norm) return 0;
-  const [small, big] = a.w.size <= b.w.size ? [a, b] : [b, a];
-  let dot = 0;
-  for (const [t, x] of small.w) dot += x * (big.w.get(t) ?? 0);
-  return Math.min(1, dot / (a.norm * b.norm));
-}
-function weightedJaccard(a, b, idf) {
-  const sa = new Set(a);
-  const sb = new Set(b);
-  if (!sa.size || !sb.size) return { score: 0, containment: 0, shared: [], union: sa.size + sb.size };
-  let inter = 0;
-  let union = 0;
-  let wa = 0;
-  let wb = 0;
-  const shared = [];
-  const all = /* @__PURE__ */ new Set([...sa, ...sb]);
-  for (const x of all) {
-    const w = idf.weight(x);
-    union += w;
-    if (sa.has(x)) wa += w;
-    if (sb.has(x)) wb += w;
-    if (sa.has(x) && sb.has(x)) {
-      inter += w;
-      shared.push(x);
-    }
-  }
-  return {
-    score: union ? inter / union : 0,
-    // Weighted share of the smaller change that the other one also touches.
-    containment: Math.min(wa, wb) ? inter / Math.min(wa, wb) : 0,
-    shared,
-    union: all.size
-  };
-}
-function globToRegExp(glob) {
-  let g = glob.trim().replace(/^\.\//, "");
-  if (!g.includes("/")) g = `**/${g}`;
-  let re = "";
-  for (let i = 0; i < g.length; i++) {
-    const c = g[i];
-    if (c === "*") {
-      if (g[i + 1] === "*") {
-        const slash = g[i + 2] === "/";
-        re += slash ? "(?:.*/)?" : ".*";
-        i += slash ? 2 : 1;
-      } else re += "[^/]*";
-    } else if (c === "?") re += "[^/]";
-    else re += c.replace(/[.+^${}()|[\]\\]/g, "\\$&");
-  }
-  return new RegExp(`^${re}$`);
-}
-function pathFilter(globs) {
-  const res = globs.map(globToRegExp);
-  return (p) => !res.some((r) => r.test(p));
-}
-
-// src/rules/detector.ts
-var WEIGHTS = {
-  pr: { "linked-issue": 0.9, title: 0.75, files: 0.7, body: 0.5 },
-  issue: { "linked-issue": 0.9, title: 0.75, files: 0, body: 0.7 }
-};
-var FLOOR = {
-  "linked-issue": 0.01,
-  title: 0.35,
-  files: 0.2,
-  body: 0.3
-};
-var MIN_BODY_TOKENS = 5;
-var TEMPLATE_LINE_SHARE = 0.05;
-var DISJOINT_FILES_FACTOR = 0.75;
-var MAX_CANDIDATES = 10;
-var pct = (x) => `${Math.round(x * 100)}%`;
-var Detector = class {
-  constructor(pool, config) {
-    this.pool = pool;
-    this.config = config;
-    this.keepPath = pathFilter(config.ignorePaths);
-    this.enabled = new Set(config.signals);
-    this.skipAuthors = new Set(config.skipAuthors.map((a) => a.toLowerCase()));
-    this.learnTemplate();
-    for (const it of pool) this.index(it);
-  }
-  textIdf = new Idf();
-  fileIdf = new Idf();
-  prepared = /* @__PURE__ */ new Map();
-  keepPath;
-  enabled;
-  skipAuthors;
-  templateLines = /* @__PURE__ */ new Set();
-  key(it) {
-    return `${it.kind}#${it.number}`;
-  }
-  /** Lines that recur across many descriptions (issue forms, PR templates, bot reports). */
-  learnTemplate() {
-    const df = /* @__PURE__ */ new Map();
-    for (const it of this.pool) {
-      for (const l of new Set(bodyLines(it.body))) df.set(l, (df.get(l) ?? 0) + 1);
-    }
-    const min = Math.max(3, Math.ceil(this.pool.length * TEMPLATE_LINE_SHARE));
-    for (const [l, n] of df) if (n >= min) this.templateLines.add(l);
-  }
-  /** Description with PR-template noise and pool-wide template lines removed. */
-  body(it) {
-    if (!this.templateLines.size) return cleanBody(it.body);
-    return cleanBody(it.body).split("\n").filter((l) => !this.templateLines.has(lineKey(l))).join("\n");
-  }
-  index(it) {
-    this.textIdf.add(tokenize(`${it.title}
-${this.body(it)}`));
-    if (it.kind === "pr") this.fileIdf.add(it.files.filter(this.keepPath));
-  }
-  prep(it) {
-    const k = this.key(it);
-    let p = this.prepared.get(k);
-    if (!p) {
-      const bodyTokens = tokenize(this.body(it));
-      p = {
-        item: it,
-        title: tfidf(tokenize(it.title), this.textIdf),
-        body: tfidf(bodyTokens, this.textIdf),
-        bodyTokens: bodyTokens.length,
-        files: it.files.filter(this.keepPath),
-        closing: new Set(it.closingRefs),
-        mentions: new Set(it.mentions)
-      };
-      this.prepared.set(k, p);
-    }
-    return p;
-  }
-  ignored(it) {
-    return this.skipAuthors.has(it.author.toLowerCase()) || it.labels.includes(this.config.ignoreLabel);
-  }
-  /** Why a pair is not even considered, or null if it is eligible. */
-  eligibility(target, other) {
-    if (other.kind !== target.kind) return "different kinds";
-    if (other.number === target.number) return "same item";
-    if (Date.parse(other.createdAt) >= Date.parse(target.createdAt)) return "other is newer";
-    if (this.ignored(other)) return "other is ignored";
-    if (target.mentions.includes(other.number) || other.mentions.includes(target.number)) return "already linked";
-    return null;
-  }
-  /** Score one eligible pair. Returns all signals that cleared their noise floor. */
-  score(target, other) {
-    const a = this.prep(target);
-    const b = this.prep(other);
-    const signals = [];
-    if (this.enabled.has("linked-issue")) {
-      const sharedClosing = [...a.closing].filter((n) => b.closing.has(n));
-      const sharedRefs = [...a.mentions].filter((n) => b.mentions.has(n));
-      if (sharedClosing.length) {
-        signals.push({ name: "linked-issue", score: 1, detail: `both close ${refs(sharedClosing)}` });
-      } else if (sharedRefs.some((n) => a.closing.has(n) || b.closing.has(n))) {
-        signals.push({ name: "linked-issue", score: 0.6, detail: `both reference ${refs(sharedRefs)}, which one of them closes` });
-      } else if (sharedRefs.length) {
-        signals.push({ name: "linked-issue", score: 0.4, detail: `both reference ${refs(sharedRefs)}` });
-      }
-    }
-    if (this.enabled.has("title")) {
-      const s = cosVec(a.title, b.title);
-      if (s >= FLOOR.title) signals.push({ name: "title", score: s, detail: `titles are ${pct(s)} similar` });
-    }
-    let disjointFiles = false;
-    if (this.enabled.has("files") && target.kind === "pr" && a.files.length && b.files.length) {
-      const j = weightedJaccard(a.files, b.files, this.fileIdf);
-      disjointFiles = j.shared.length === 0;
-      const s = (j.score + j.containment) / 2;
-      if (s >= FLOOR.files) {
-        signals.push({
-          name: "files",
-          score: s,
-          detail: `${j.shared.length} of ${j.union} changed files are shared (${pct(s)} after down-weighting commonly touched files)`
-        });
-      }
-    }
-    if (this.enabled.has("body") && a.bodyTokens >= MIN_BODY_TOKENS && b.bodyTokens >= MIN_BODY_TOKENS) {
-      const s = cosVec(a.body, b.body);
-      if (s >= FLOOR.body) signals.push({ name: "body", score: s, detail: `descriptions are ${pct(s)} similar` });
-    }
-    const w = WEIGHTS[target.kind];
-    const miss = signals.reduce((m, s) => m * (1 - w[s.name] * s.score), 1);
-    signals.sort((x, y) => w[y.name] * y.score - w[x.name] * x.score);
-    let score = 1 - miss;
-    const penalties = [];
-    const closeSameIssue = signals.some((s) => s.name === "linked-issue" && s.score === 1);
-    if (disjointFiles && !closeSameIssue) {
-      score *= DISJOINT_FILES_FACTOR;
-      penalties.push("but they change no files in common");
-    }
-    return { target, other, signals, penalties, score };
-  }
-  /**
-   * Shortlist: older eligible items whose rules score clears the shortlist threshold, best first.
-   * `among` restricts the comparison set (the backtest passes "PRs open at the time").
-   */
-  candidates(target, among = this.pool) {
-    if (this.ignored(target)) return [];
-    const out = [];
-    for (const other of among) {
-      if (this.eligibility(target, other)) continue;
-      const c = this.score(target, other);
-      if (c.score >= this.config.shortlistThreshold) out.push(c);
-    }
-    return out.sort((x, y) => y.score - x.score).slice(0, MAX_CANDIDATES);
-  }
-  /** Rules-only verdict: the combined score is the confidence. */
-  rulesVerdict(c) {
-    const verdict = c.score >= this.config.threshold ? "duplicate" : c.score >= this.config.shortlistThreshold ? "overlaps" : "different";
-    const parts = c.signals.map((s) => s.detail).join("; ");
-    const reason = c.signals.length ? `${capitalize(parts)}${c.penalties.length ? `, ${c.penalties.join(", ")}` : ""}.` : "No shared signals.";
-    return { verdict, confidence: round(c.score), reason, source: "rules" };
-  }
-  /** Confident matches for one target, best first, at most `maxMatches`. */
-  detect(target) {
-    return this.candidates(target).map((candidate) => ({ candidate, verdict: this.rulesVerdict(candidate) })).filter((m) => m.verdict.verdict === "duplicate" && m.verdict.confidence >= this.config.threshold).slice(0, this.config.maxMatches);
-  }
-  /** Every confident match in the pool, each item compared only with items older than it. */
-  scanAll() {
-    return this.pool.flatMap((t) => this.detect(t));
-  }
-};
-function bodyLines(body) {
-  return cleanBody(body).split("\n").map(lineKey).filter((l) => l.length >= 12);
-}
-function lineKey(line) {
-  return line.toLowerCase().replace(/\d+/g, "0").replace(/\s+/g, " ").trim();
-}
-function refs(ns) {
-  return ns.slice(0, 3).map((n) => `#${n}`).join(", ");
-}
-function capitalize(s) {
-  return s.charAt(0).toUpperCase() + s.slice(1);
-}
-function round(x) {
-  return Math.round(x * 1e3) / 1e3;
 }
 
 // src/main.ts
@@ -24898,11 +24916,16 @@ async function run() {
     if (!raw || kind === "issue" && raw.pull_request) return core.info("No PR/issue in the event payload; nothing to do.");
     if (payload.action && !ITEM_ACTIONS.has(payload.action)) return core.info(`Ignoring "${payload.action}" event.`);
     if (raw.state !== "open") return core.info(`#${raw.number} is not open; nothing to do.`);
+    if (eventName === "pull_request" && raw.head?.repo?.full_name !== `${repo.owner}/${repo.repo}`) {
+      return core.info(`#${raw.number} comes from a fork; the scheduled sweep will check it.`);
+    }
     matches = await checkOne(octokit, repo, ctx, kind, raw.number);
+  } else if (eventName === "schedule" && config.sweepMinutes > 0) {
+    matches = await sweepForks(octokit, repo, ctx);
   } else if (BACKLOG_EVENTS.has(eventName)) {
     matches = await scanBacklog(octokit, repo, ctx);
   } else {
-    core.warning(`Dupe Radar does not handle "${eventName}" events. Use pull_request_target, issues, schedule or workflow_dispatch.`);
+    core.warning(`Dupe Radar does not handle "${eventName}" events. Use pull_request, pull_request_target, issues, schedule or workflow_dispatch.`);
   }
   if (judge) {
     core.info(
@@ -24941,6 +24964,28 @@ async function checkOne(octokit, repo, run2, kind, number) {
   core.endGroup();
   await act(octokit, repo, config, target, matches);
   return matches;
+}
+async function sweepForks(octokit, repo, run2) {
+  const { config } = run2;
+  const pool = await loadPool(octokit, repo, config, "pr");
+  const cutoff = Date.now() - config.sweepMinutes * 6e4;
+  const recent = pool.filter((p) => p.fromFork && p.updatedAt && Date.parse(p.updatedAt) >= cutoff);
+  core.info(`Sweep: ${recent.length} PR(s) from forks active in the last ${config.sweepMinutes} min.`);
+  const detector = new Detector(pool, config);
+  const all = [];
+  for (const target of recent) {
+    if (await findOwnComment(octokit, repo, target.number, MARKER)) {
+      core.info(`#${target.number}: already has a Dupe Radar comment; skipped.`);
+      continue;
+    }
+    const shortlist = detector.candidates(target);
+    core.startGroup(`#${target.number}: ${shortlist.length} shortlisted candidate(s)`);
+    const matches = await decide(detector, shortlist, config, run2.judge, run2.budget, log);
+    core.endGroup();
+    await act(octokit, repo, config, target, matches);
+    all.push(...matches);
+  }
+  return all;
 }
 async function scanBacklog(octokit, repo, run2) {
   const { config } = run2;
