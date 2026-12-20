@@ -8,7 +8,7 @@
 
 **Against the methods other tools use** (embeddings, fuzzy title matching), at the same noise level it catches 4–6× more duplicate PRs, and on issues it raises a small fraction of their false alarms. See [Compared with other approaches](#compared-with-other-approaches).
 
-**On issues it is just as precise but catches less:** 15 of 42 confirmed issue duplicates, with 0.1% false alarms, across 6,997 issues. See [Issues](#issues).
+**On issues it is just as precise but catches less:** 19 of 42 confirmed issue duplicates, with 0.1% false alarms, across 6,997 issues. See [Issues](#issues).
 
 | Setup (threshold) | Duplicates caught | False alarms on look-alikes | Comments per 1,000 PRs | Model cost |
 |---|---|---|---|---|
@@ -227,7 +227,7 @@ xychart-beta
 
 ## Issues
 
-**Issues are harder. With the free model, Dupe Radar caught 15 of 42 human-confirmed issue duplicates (36%), with false alarms on 0.1% of look-alike issues, across 6,997 issues from 6 repos.** It is precise: when it comments, it is almost always right. But it misses most issue duplicates, so treat it as a helpful hint, not full coverage.
+**Issues are harder. With the free model and the default settings, Dupe Radar caught 19 of 42 human-confirmed issue duplicates (45%), with false alarms on 0.1% of look-alike issues, across 6,997 issues from 6 repos.** It is precise: when it comments, it is almost always right. But it misses about half of issue duplicates, so treat it as a helpful hint, not full coverage.
 
 | Setup (threshold, issue shortlist) | Duplicates caught | False alarms on look-alikes | Comments per 1,000 issues |
 |---|---|---|---|
@@ -235,9 +235,10 @@ xychart-beta
 | Rules only (0.80) | 11 / 42 (26.2%) | 20.5% (400 / 1,951) | 67.7 |
 | Rules + pplx-decider (0.80, shortlist 0.45) | 6 / 42 (14.3%) | 0.1% (1 / 1,951) | 22.0 |
 | Rules + pplx-decider (0.80, shortlist 0.30) | 12 / 42 (28.6%) | 0.0% (1 / 2,081) | 27.7 |
-| **Rules + pplx-decider (0.80, shortlist 0.20)** | **15 / 42 (35.7%)** | **0.1% (2 / 2,183)** | **31.7** |
+| Rules + pplx-decider (0.80, shortlist 0.20) | 15 / 42 (35.7%) | 0.1% (2 / 2,183) | 31.7 |
+| **Rules + pplx-decider (issue threshold 0.60, shortlist 0.20)** | **19 / 42 (45.2%)** | **0.1% (3 / 2,183)** | **43.2** |
 
-The action now ships with these defaults: with a model, issue pairs are shortlisted from a rules score of 0.20 (`issue-shortlist-threshold`), and PRs stay at 0.45.
+The action now ships with these defaults: with a model, issue pairs are shortlisted from a rules score of 0.20 (`issue-shortlist-threshold`) and acted on from a confidence of 0.60 (`issue-threshold`, see [Issue threshold tuning](#compared-with-other-approaches)). PRs stay at 0.45 and 0.80.
 
 **How issues differ from PRs**
 
@@ -287,25 +288,25 @@ To catch as many duplicate PRs as Dupe Radar, embeddings must comment on almost 
 
 | Method | Caught | False alarms on look-alikes | Comments per 1,000 issues |
 |---|---|---|---|
-| **Dupe Radar** (rules + free decision model) | **15 / 42** | **0.1%** | **31.7** |
+| **Dupe Radar** (rules + free decision model, defaults) | **19 / 42** | **0.1%** | **43.2** |
 | Embeddings, threshold 0.95 | 8 / 42 | 1.9% | 45.3 |
-| Embeddings, threshold 0.80 (about as many catches as Dupe Radar) | 17 / 42 | 18.5% | 161.1 |
+| Embeddings, threshold 0.80 (a few fewer catches than Dupe Radar) | 17 / 42 | 18.5% | 161.1 |
 | Embeddings, threshold 0.70 | 31 / 42 | 22.5% | 445.3 |
 | Fuzzy title match, threshold 0.95 | 6 / 42 | 0.1% | 32.0 |
 | Fuzzy title match, threshold 0.80 | 9 / 42 | 10.9% | 88.0 |
 
-On issues, embeddings can find more duplicates, but only by flooding the tracker. At threshold 0.70 they catch 31 of 42 while commenting on 45% of all new issues, with 22% false alarms on look-alikes. At Dupe Radar's catch level, they make about 5× more comments and about 200× more false alarms on look-alikes (18.5% against 0.09%).
+On issues, embeddings can find more duplicates, but only by flooding the tracker. At threshold 0.70 they catch 31 of 42 while commenting on 45% of all new issues, with 22% false alarms on look-alikes. Near Dupe Radar's catch level, they make about 4× more comments and about 100× more false alarms on look-alikes (18.5% against 0.14%).
 
 **Caveats**
 - The look-alike pairs come from Dupe Radar's own rules shortlist, so they are the pairs that look most alike *to Dupe Radar*. "Comments per 1,000" doesn't depend on that choice, and it tells the same story.
 - This tests each method, not each product. A tool that adds its own extra checks could do better than its bare method. None of the tools publishes results to compare.
 - Embeddings catch reworded issue duplicates that Dupe Radar's rules never shortlist.
 
-**Hybrid test: embeddings to shortlist, the decision model to decide.** For each issue we added up to 5 of the open issues nearest in meaning to the rules' shortlist, and let the free decision model judge every pair:
+**Hybrid test: embeddings to shortlist, the decision model to decide.** For each issue we added up to 5 of the open issues nearest in meaning to the rules' shortlist, and let the free decision model judge every pair (at the earlier 0.80 issue threshold; at 0.60 the hybrid catches 21 of 42 against 19):
 
 | Issue shortlist | Caught | False alarms on look-alikes | Comments / 1,000 issues | Model calls / issue |
 |---|---|---|---|---|
-| Rules only (shipped) | 15 / 42 (35.7%) | 0.1% | 31.7 | 2.3 |
+| Rules only | 15 / 42 (35.7%) | 0.1% | 31.7 | 2.3 |
 | Rules + embeddings ≥ 0.80 | 17 / 42 (40.5%) | 0.1% | 33.3 | 2.4 |
 
 The gain is real but small, and the noise stays as low. Most remaining misses are now pairs the model did judge: 13 got "overlaps" (8 of them the pytorch umbrella issue), and 5 got "duplicate" below the 0.80 threshold. Only about 6 were never shortlisted. The shortlist is no longer the main limit; the model's verdict is. Embeddings would also add a second key and roughly 1¢ per run to embed the open issues, so they are not in v1. Reproduce with `npx tsx scripts/hybrid.ts --grid` (results in [`backtest-results/ISSUE-TUNING.md`](../backtest-results/ISSUE-TUNING.md)).
@@ -314,16 +315,16 @@ The gain is real but small, and the noise stays as low. Most remaining misses ar
 
 | Issues: act when the model says | Caught | False alarms on look-alikes | Comments / 1,000 issues |
 |---|---|---|---|
-| "duplicate" ≥ 0.80 (default) | 15 / 42 (35.7%) | 0.1% | 31.7 |
+| "duplicate" ≥ 0.80 | 15 / 42 (35.7%) | 0.1% | 31.7 |
 | "duplicate" ≥ 0.65 | 17 / 42 (40.5%) | 0.1% | 39.9 |
-| "duplicate" ≥ 0.60 | 19 / 42 (45.2%) | 0.1% | 43.2 |
+| **"duplicate" ≥ 0.60 (default)** | **19 / 42 (45.2%)** | **0.1%** | **43.2** |
 | "duplicate" ≥ 0.50 | 21 / 42 (50.0%) | 0.1% | 47.2 |
 | "duplicate" ≥ 0.80, or "overlaps" ≥ 0.95 | 16 / 42 | 1.5% | 42.7 |
 | "duplicate" ≥ 0.80, or "overlaps" ≥ 0.85 | 22 / 42 | 9.0% | 145.3 |
 
 - **Acting on "overlaps" brings the noise back**, even at 95% confidence, so Dupe Radar never does.
 - **A lower "duplicate" bar** keeps false alarms on look-alikes at 0.1% but adds comments. In a hand check of 25 random extra flags (model said "duplicate" at 50–80%), about 10–12 looked like real duplicates, about 9 were ambiguous (mostly OpenClaw's templated "Update failure" reports from different platforms), and 3–4 were wrong. So roughly half of the extra comments are right.
-- That is a choice for each repo, so it is a setting: `issue-threshold` (default: the same as `threshold`, 0.80 with a model). Repos that want more coverage on issues can set `issue-threshold: '0.60'`.
+- **0.60 is the default for issues with a model** (`issue-threshold`): 4 more duplicates caught, false alarms unchanged, about 11 more comments per 1,000 issues. Repos that want fewer issue comments can set `issue-threshold: '0.80'`. Rules-only setups keep the same bar as `threshold`.
 
 All results in this report skip bot-authored items. A fix on 2026-12-20 made that work for logins GitHub reports without the `[bot]` suffix (such as `github-actions`); the numbers above include it.
 

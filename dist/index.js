@@ -24340,6 +24340,10 @@ function defaultIssueShortlist(provider) {
   const p = provider.trim().toLowerCase();
   return p === "" || p === "none" ? 0.45 : 0.2;
 }
+function defaultIssueThreshold(provider, threshold) {
+  const p = provider.trim().toLowerCase();
+  return p === "" || p === "none" ? threshold : 0.6;
+}
 function defaultThreshold(provider) {
   const p = provider.trim().toLowerCase();
   return p === "" || p === "none" ? 0.85 : 0.8;
@@ -24382,7 +24386,7 @@ function parseConfig(get) {
     // Empty = data-backed default: 0.85 for rules only, 0.80 with a model (see README "Accuracy").
     threshold: num("threshold", get("threshold"), defaultThreshold(get("provider")), 0, 1),
     shortlistThreshold: num("shortlist-threshold", get("shortlist-threshold"), d.shortlistThreshold, 0, 1),
-    issueThreshold: num("issue-threshold", get("issue-threshold"), num("threshold", get("threshold"), defaultThreshold(get("provider")), 0, 1), 0, 1),
+    issueThreshold: num("issue-threshold", get("issue-threshold"), defaultIssueThreshold(get("provider"), num("threshold", get("threshold"), defaultThreshold(get("provider")), 0, 1)), 0, 1),
     issueShortlistThreshold: num("issue-shortlist-threshold", get("issue-shortlist-threshold"), defaultIssueShortlist(get("provider")), 0, 1),
     mode: oneOf("mode", get("mode"), ["comment", "label", "both", "dry-run"], d.mode),
     label: get("label").trim() || d.label,

@@ -77,6 +77,15 @@ export function defaultIssueShortlist(provider: string): number {
   return p === '' || p === 'none' ? 0.45 : 0.2;
 }
 
+/**
+ * Issues with a model: 0.60. Backtest on 6 repos: 19 of 42 caught (vs 15 at 0.80), false alarms on look-alikes
+ * still 0.1%, about a third more comments. Rules only: same as threshold.
+ */
+export function defaultIssueThreshold(provider: string, threshold: number): number {
+  const p = provider.trim().toLowerCase();
+  return p === '' || p === 'none' ? threshold : 0.6;
+}
+
 export function defaultThreshold(provider: string): number {
   const p = provider.trim().toLowerCase();
   return p === '' || p === 'none' ? 0.85 : 0.8;
@@ -128,7 +137,7 @@ export function parseConfig(get: (name: string) => string): Config {
     // Empty = data-backed default: 0.85 for rules only, 0.80 with a model (see README "Accuracy").
     threshold: num('threshold', get('threshold'), defaultThreshold(get('provider')), 0, 1),
     shortlistThreshold: num('shortlist-threshold', get('shortlist-threshold'), d.shortlistThreshold, 0, 1),
-    issueThreshold: num('issue-threshold', get('issue-threshold'), num('threshold', get('threshold'), defaultThreshold(get('provider')), 0, 1), 0, 1),
+    issueThreshold: num('issue-threshold', get('issue-threshold'), defaultIssueThreshold(get('provider'), num('threshold', get('threshold'), defaultThreshold(get('provider')), 0, 1)), 0, 1),
     issueShortlistThreshold: num('issue-shortlist-threshold', get('issue-shortlist-threshold'), defaultIssueShortlist(get('provider')), 0, 1),
     mode: oneOf('mode', get('mode'), ['comment', 'label', 'both', 'dry-run'] as const, d.mode),
     label: get('label').trim() || d.label,

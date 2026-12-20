@@ -28,7 +28,7 @@ inputs:
     description: 'Rules score (0-1) a pair needs to be considered at all.'
     default: '0.45'
   issue-threshold:
-    description: 'Confidence needed before acting on an issue. Empty = same as threshold. Lower (e.g. 0.60) catches more reworded issue duplicates; about half of the extra comments are real duplicates (see docs/ACCURACY.md).'
+    description: 'Confidence needed before acting on an issue. Empty = 0.60 with a model, same as threshold rules only. In backtests 0.60 caught 19 of 42 issue duplicates (vs 15 at 0.80) with the same 0.1% false alarms, but about a third more comments; set 0.80 for fewer comments (see docs/ACCURACY.md).'
     default: ''
   issue-shortlist-threshold:
     description: 'Rules score an issue pair needs before the model judges it. Empty = 0.20 with a model, 0.45 rules only. Issue duplicates are often worded differently, so the model sees more of them.'
