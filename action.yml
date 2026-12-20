@@ -27,6 +27,9 @@ inputs:
   shortlist-threshold:
     description: 'Rules score (0-1) a pair needs to be considered at all.'
     default: '0.45'
+  issue-shortlist-threshold:
+    description: 'Rules score an issue pair needs before the model judges it. Empty = 0.20 with a model, 0.45 rules only. Issue duplicates are often worded differently, so the model sees more of them.'
+    default: ''
   mode:
     description: 'What to do on a confident match: comment, label, both, or dry-run (log only).'
     default: 'comment'

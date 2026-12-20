@@ -125,19 +125,19 @@ export function score(items: Item[], key: KeyPair[], result: ReplayResult, opts:
     const a = byNum.get(p.dup);
     const b = byNum.get(p.original);
     if (!a || !b) {
-      skip('original is an issue or outside the fetched range');
+      skip('original is the other kind (PR vs issue) or outside the fetched range');
       continue;
     }
     const [newer, older] = t(a.createdAt) >= t(b.createdAt) ? [a, b] : [b, a];
     const id = `${newer.number}-${older.number}`;
     if (seen.has(id)) continue;
     seen.add(id);
-    if (!inWindow(newer)) skip('newer PR outside the replay window');
-    else if (!openAt(older, newer)) skip('older PR was already closed when the newer one opened');
+    if (!inWindow(newer)) skip(`newer ${newer.kind === 'pr' ? 'PR' : 'issue'} outside the replay window`);
+    else if (!openAt(older, newer)) skip(`older ${older.kind === 'pr' ? 'PR' : 'issue'} was already closed when the newer one opened`);
     else if (newer.mentions.includes(older.number) || older.mentions.includes(newer.number)) {
       // Dupe Radar deliberately stays quiet when the author already linked the other PR (they know).
       // Note: descriptions are read as they are now, so a link added later also lands here.
-      skip('author already linked the two PRs (Dupe Radar stays quiet by design)');
+      skip('author already linked the two (Dupe Radar stays quiet by design)');
     }
     else catchablePairs.push({ newer, older });
   }
@@ -158,7 +158,9 @@ export function score(items: Item[], key: KeyPair[], result: ReplayResult, opts:
   const lookalikePairs = result.shortlisted.filter((s) => {
     const a = byNum.get(s.target);
     const b = byNum.get(s.other);
-    return a?.mergedAt && b?.mergedAt && !sameCluster(s.target, s.other);
+    if (!a?.mergedAt || !b?.mergedAt || sameCluster(s.target, s.other)) return false;
+    // Issues: both fixed, but by different PRs (one PR fixing both suggests they were the same problem).
+    return !(a.fixedBy && b.fixedBy && a.fixedBy.some((n) => b.fixedBy!.includes(n)));
   });
   const lookalikesFlagged = lookalikePairs.filter((s) => flagged.has(`${s.target}-${s.other}`)).length;
 

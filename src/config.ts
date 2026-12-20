@@ -14,6 +14,8 @@ export interface Config {
   threshold: number;
   /** Minimum rules score for a pair to be shortlisted (and, later, sent to the model). */
   shortlistThreshold: number;
+  /** Shortlist bar for issues. Issue duplicates share fewer words, so with a model it defaults lower (0.20). */
+  issueShortlistThreshold: number;
   mode: Mode;
   label: string;
   /** Items carrying this label are never flagged and never flag others. */
@@ -47,6 +49,7 @@ export function defaultConfig(): Config {
     baseUrl: '',
     threshold: 0.85,
     shortlistThreshold: 0.45,
+    issueShortlistThreshold: 0.45,
     mode: 'comment',
     label: 'possible-duplicate',
     ignoreLabel: 'not-a-duplicate',
@@ -65,6 +68,12 @@ export function defaultConfig(): Config {
  * Default confidence threshold. Backtests on 7 repos: with a decision model, 0.80 caught 12/13 human-confirmed
  * duplicates (vs 11/13 at 0.85) with the same 0.3% false-alarm rate; rules alone get much noisier below 0.85.
  */
+/** Issues: a lower bar lets the model judge reworded duplicates (backtest: 6 -> 15 of 42 caught, false alarms still 0.1%). */
+export function defaultIssueShortlist(provider: string): number {
+  const p = provider.trim().toLowerCase();
+  return p === '' || p === 'none' ? 0.45 : 0.2;
+}
+
 export function defaultThreshold(provider: string): number {
   const p = provider.trim().toLowerCase();
   return p === '' || p === 'none' ? 0.85 : 0.8;
@@ -116,6 +125,7 @@ export function parseConfig(get: (name: string) => string): Config {
     // Empty = data-backed default: 0.85 for rules only, 0.80 with a model (see README "Accuracy").
     threshold: num('threshold', get('threshold'), defaultThreshold(get('provider')), 0, 1),
     shortlistThreshold: num('shortlist-threshold', get('shortlist-threshold'), d.shortlistThreshold, 0, 1),
+    issueShortlistThreshold: num('issue-shortlist-threshold', get('issue-shortlist-threshold'), defaultIssueShortlist(get('provider')), 0, 1),
     mode: oneOf('mode', get('mode'), ['comment', 'label', 'both', 'dry-run'] as const, d.mode),
     label: get('label').trim() || d.label,
     ignoreLabel: get('ignore-label').trim() || d.ignoreLabel,

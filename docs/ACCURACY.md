@@ -6,6 +6,8 @@
 
 **With a free decision model, Dupe Radar caught 12 of 13 human-confirmed duplicate PRs and raised a false alarm on 0.3% of look-alike PRs, across 29,776 real PRs from 7 public repos.**
 
+**On issues it is just as precise but catches less:** 15 of 42 confirmed issue duplicates, with 0.1% false alarms, across 6,997 issues. See [Issues](#issues).
+
 | Setup (threshold) | Duplicates caught | False alarms on look-alikes | Comments per 1,000 PRs | Model cost |
 |---|---|---|---|---|
 | Rules only (0.85) | 9 / 13 (69.2%) | 3.0% (240 / 7,957) | 32.8 | $0 |
@@ -221,6 +223,45 @@ xychart-beta
 
 ---
 
+## Issues
+
+**Issues are harder. With the free model, Dupe Radar caught 15 of 42 human-confirmed issue duplicates (36%), with false alarms on 0.1% of look-alike issues, across 6,997 issues from 6 repos.** It is precise: when it comments, it is almost always right. But it misses most issue duplicates, so treat it as a helpful hint, not full coverage.
+
+| Setup (threshold, issue shortlist) | Duplicates caught | False alarms on look-alikes | Comments per 1,000 issues |
+|---|---|---|---|
+| Rules only (0.85) | 9 / 42 (21.4%) | 8.3% (165 / 1,994) | 60.5 |
+| Rules only (0.80) | 11 / 42 (26.2%) | 20.1% (401 / 1,994) | 80.7 |
+| Rules + pplx-decider (0.80, shortlist 0.45) | 6 / 42 (14.3%) | 0.1% (1 / 1,994) | 24.7 |
+| Rules + pplx-decider (0.80, shortlist 0.30) | 12 / 42 (28.6%) | 0.0% (1 / 2,131) | 30.4 |
+| **Rules + pplx-decider (0.80, shortlist 0.20)** | **15 / 42 (35.7%)** | **0.1% (2 / 2,233)** | **34.4** |
+
+The action now ships with these defaults: with a model, issue pairs are shortlisted from a rules score of 0.20 (`issue-shortlist-threshold`), and PRs stay at 0.45.
+
+**How issues differ from PRs**
+
+- **The answer key** is maintainers' "duplicate of #N" comments, the issue author closing their own issue as a duplicate, and GitHub's own "Mark as duplicate" events. Bots never count.
+- **Look-alikes** are shortlisted pairs where each issue was closed as completed by a **different** merged PR. One PR fixing both suggests they were the same problem, so those pairs are left out.
+- Duplicate PRs share hard signals: the same linked issue and the same changed files. Issues share only their wording, and duplicate reports are often worded very differently. Examples: "Can't update Core" vs "2026.11.3 fails to start and rolls back", or "fp16 GEMM ~5x slower than fp32 on GTX 16-series" vs "fp16 matmul on GTX 1660 Ti is ~9x slower".
+
+**Per repo** (rules only at 0.85 → rules + pplx-decider at 0.80, shortlist 0.20)
+
+| Repo | Issues replayed | Caught | False alarms on look-alikes | Comments / 1,000 issues |
+|---|---|---|---|---|
+| home-assistant/core | 2,649 | 0/12 → **4/12** | 8.6% → **0.1%** | 97.0 → **60.0** |
+| pytorch/pytorch³ | 1,862 | 9/23 → 8/23 | no look-alikes | 64.4 → **15.6** |
+| openclaw/openclaw | 946 | 0/2 → **2/2** | 0% → 0% | 32.8 → 34.9 |
+| rust-lang/rust | 828 | 0/4 → **1/4** | 0% → 0% | 10.9 → 13.3 |
+| kubernetes/kubernetes | 499 | 0/1 → 0/1 | 20% → **0%** | 12.0 → **10.0** |
+| walidboulanouar/freefall | 213 | no catchable pairs | no look-alikes | 0.0 → 18.8 |
+
+³ Eight of pytorch's 23 catchable pairs come from one umbrella issue: issues about single `torch.special` polynomial functions were closed as duplicates of an issue covering all of them. The model calls these pairs "overlaps", which is defensible, and Dupe Radar only acts on "duplicate". Rules alone catch several of them, which is why the model does slightly worse on pytorch.
+
+**Where the misses come from**
+- **Never shortlisted.** Most of the remaining misses share almost no words, so they score under 0.20 and the model never sees them. Matching by meaning (embeddings) would be the next step.
+- **"Overlaps" verdicts.** A few pairs the model saw got "overlaps" at 92–96% where maintainers said duplicate.
+
+---
+
 ## Decision-model comparison
 
 We tested only models from OpenRouter's **Decisions** category, which answer one typed choice question and return a probability for each option. All three ran at a threshold of 0.80, pooled.
@@ -269,6 +310,7 @@ Two more human-labelled pairs (one in pytorch, one in openclaw) were left out of
 - **Unconfirmed flags are unlabeled, not wrong.** Many repos never label duplicates. In freefall, a hand check found most of the extra flags were real duplicates.
 - **Rust and Homebrew had no catchable pairs,** so they contribute noise numbers only.
 - **The windows are short** (7 days for openclaw, 3 days for freefall).
+- **Issue numbers rest on 42 catchable pairs**, and 8 of them are one pytorch umbrella issue.
 - **Not yet included:** a PRism baseline.
 
 ## Next steps
@@ -285,6 +327,7 @@ Two more human-labelled pairs (one in pytorch, one in openclaw) were left out of
 # needs: gh auth, Node 24, OPENROUTER_API_KEY in .env (only for model runs)
 scripts/run-all.sh        # fetch history + replay all 7 repos (cached under .cache/)
 scripts/sweep.sh          # rescore every repo × model × threshold from cache, no model calls
+scripts/run-issues.sh     # the issue benchmark (free model only)
 npx tsx scripts/aggregate.ts   # rebuild backtest-results/SUMMARY.md
 npx tsx scripts/explain-miss.ts pytorch/pytorch 201412 201405   # why one pair was missed
 ```

@@ -125,7 +125,8 @@ The model only answers the question. The code then decides: Dupe Radar acts only
 |---|---|---|
 | `mode` | `comment` | `comment`, `label`, `both`, or `dry-run` (log only) |
 | `threshold` | 0.85 rules-only, 0.80 with a model | Confidence needed before acting (defaults from the backtest) |
-| `shortlist-threshold` | `0.45` | Rules score needed to be considered at all |
+| `shortlist-threshold` | `0.45` | Rules score a PR pair needs to be considered at all |
+| `issue-shortlist-threshold` | 0.20 with a model, 0.45 rules only | The same for issues. Reworded issue duplicates score low, so the model judges more of them. |
 | `signals` | all | Any of `linked-issue, title, files, body` |
 | `ignore-paths` | | Extra globs of changed files to ignore |
 | `use-default-ignore-paths` | `true` | Also ignore lockfiles and changelogs |
@@ -202,6 +203,8 @@ Full report with every run, charts and the misses explained: **[docs/ACCURACY.md
 - Rules alone are noisy where many PRs touch the same files (kubernetes, pytorch). A model fixes that.
 - **The catch rate rests on only 13 catchable human-confirmed pairs**, so treat it as indicative. Most labelled duplicates can't be caught at all, because the original was already closed when the duplicate opened. The false-alarm and noise numbers rest on about 8,000 pairs and 30,000 PRs.
 - The threshold defaults come from this sweep. Lower thresholds help a model, not the rules: rules only at 0.80 means 5.3% false alarms and 49 comments per 1,000 PRs.
+
+**Issues** are harder: duplicate reports are often worded very differently. Across 6,997 issues from 6 repos, the free model caught **36% (15 / 42)** of human-confirmed issue duplicates, with **0.1%** false alarms on look-alike issues. When it comments it is almost always right, but it misses most issue duplicates. Details are in the [accuracy report](docs/ACCURACY.md#issues).
 
 **Cost:** the free model costs $0. The paid decision models cost about $0.00002 per pair, which is cents per month even for the busiest repos. The whole 7-repo benchmark with two paid models cost about $1.50.
 

@@ -2,7 +2,7 @@ import { existsSync, mkdirSync, readFileSync, writeFileSync } from 'node:fs';
 import { join } from 'node:path';
 import { type Octokit, toItem } from '../github.js';
 import type { Item, RepoRef } from '../types.js';
-import { type KeyPair, type RawComment, keyPairsFromComments } from './answerKey.js';
+import { type KeyPair, type RawComment, isBot, keyPairsFromComments } from './answerKey.js';
 
 const SEARCH_CAP = 1000; // GitHub search never returns more than 1,000 results per query
 /** Split ranges bigger than this so more chunks download in parallel. */
@@ -55,6 +55,37 @@ const PR_NODE = `... on PullRequest {
   files(first: 100) { nodes { path } }
 }`;
 
+const ISSUE_NODE = `... on Issue {
+  number title body createdAt closedAt stateReason author { login }
+  labels(first: 20) { nodes { name } }
+  closedByPullRequestsReferences(first: 5, includeClosedPrs: true) { nodes { number merged } }
+  timelineItems(itemTypes: [MARKED_AS_DUPLICATE_EVENT], last: 3) {
+    nodes { ... on MarkedAsDuplicateEvent { actor { login } canonical { ... on Issue { number } } } }
+  }
+}`;
+
+export type Kind = Item['kind'];
+const NAMES: Record<Kind, { search: string; plural: string; items: string; chunk: string; key: string; field: string }> = {
+  pr: { search: 'is:pr', plural: 'PRs', items: 'prs', chunk: 'chunk', key: 'key', field: 'pullRequest' },
+  issue: { search: 'is:issue', plural: 'issues', items: 'issues', chunk: 'ichunk', key: 'ikey', field: 'issue' },
+};
+
+/** Turn a search node into an Item, with the history-only fields the replay scores against. */
+function historyItem(kind: Kind, n: any, repo: RepoRef): Item {
+  const base = toItem(kind, n, repo);
+  if (kind === 'pr') return { ...base, mergedAt: n.mergedAt ?? null };
+  // An issue closed as completed by a merged PR counts as "resolved on its own" (the issue analogue of a merged PR).
+  const fixedBy: number[] = (n.closedByPullRequestsReferences?.nodes ?? []).filter((p: any) => p?.merged).map((p: any) => p.number);
+  const resolved = n.stateReason === 'COMPLETED' && fixedBy.length > 0;
+  const marked = (n.timelineItems?.nodes ?? []).filter((e: any) => e?.canonical?.number && e.actor?.login && !isBot(e.actor.login)).at(-1);
+  return {
+    ...base,
+    mergedAt: resolved ? n.closedAt : null,
+    fixedBy,
+    ...(marked && n.stateReason === 'DUPLICATE' ? { markedDuplicateOf: { original: marked.canonical.number, by: marked.actor.login } } : {}),
+  };
+}
+
 interface SearchPage {
   search: { issueCount: number; pageInfo: { hasNextPage: boolean; endCursor: string | null }; nodes: any[] };
 }
@@ -81,17 +112,23 @@ const iso = (ms: number) => new Date(ms).toISOString().replace(/\.\d{3}Z$/, '+00
 
 /** All PRs created in [from, to] (inclusive days), with files. */
 export async function fetchPrsCreated(octokit: Octokit, repo: RepoRef, from: Date, to: Date, cache: Cache, log: HistoryLog): Promise<Item[]> {
+  return fetchCreated('pr', octokit, repo, from, to, cache, log);
+}
+
+/** All PRs or issues created in [from, to] (inclusive days). */
+export async function fetchCreated(kind: Kind, octokit: Octokit, repo: RepoRef, from: Date, to: Date, cache: Cache, log: HistoryLog): Promise<Item[]> {
+  const N = NAMES[kind];
   const start = Date.UTC(from.getUTCFullYear(), from.getUTCMonth(), from.getUTCDate());
   const end = Date.UTC(to.getUTCFullYear(), to.getUTCMonth(), to.getUTCDate()) + 24 * HOUR;
-  const name = `prs-${day(from)}_${day(to)}.json`;
+  const name = `${N.items}-${day(from)}_${day(to)}.json`;
   const cached = cache.get<Item[]>(name);
   if (cached) {
-    log(`PRs ${day(from)}..${day(to)}: ${cached.length} (cached)`);
+    log(`${N.plural} ${day(from)}..${day(to)}: ${cached.length} (cached)`);
     return cached;
   }
-  const all = dedupe(await fetchRange(octokit, repo, start, end, cache, log));
+  const all = dedupe(await fetchRange(kind, octokit, repo, start, end, cache, log));
   cache.set(name, all);
-  log(`PRs ${day(from)}..${day(to)}: ${all.length}`);
+  log(`${N.plural} ${day(from)}..${day(to)}: ${all.length}`);
   return all;
 }
 
@@ -99,11 +136,12 @@ export async function fetchPrsCreated(octokit: Octokit, repo: RepoRef, from: Dat
  * PRs created in [start, end). GitHub search returns at most 1,000 results, so a range with more is
  * split in two at an hour boundary until each half fits. Each finished chunk is cached on its own.
  */
-async function fetchRange(octokit: Octokit, repo: RepoRef, start: number, end: number, cache: Cache, log: HistoryLog): Promise<Item[]> {
-  const name = `chunk-${iso(start)}_${iso(end)}.json`.replace(/[:+]/g, '');
+async function fetchRange(kind: Kind, octokit: Octokit, repo: RepoRef, start: number, end: number, cache: Cache, log: HistoryLog): Promise<Item[]> {
+  const N = NAMES[kind];
+  const name = `${N.chunk}-${iso(start)}_${iso(end)}.json`.replace(/[:+]/g, '');
   const cached = cache.get<Item[]>(name);
   if (cached) return cached;
-  const q = `repo:${repo.owner}/${repo.repo} is:pr created:${iso(start)}..${iso(end - 1000)}`;
+  const q = `repo:${repo.owner}/${repo.repo} ${N.search} created:${iso(start)}..${iso(end - 1000)}`;
   const count = await gh(() =>
     withRetry(
       () => searchQuery(octokit, `query($q: String!) { search(query: $q, type: ISSUE, first: 1) { issueCount pageInfo { hasNextPage endCursor } nodes { __typename } } }`, { q }),
@@ -113,12 +151,12 @@ async function fetchRange(octokit: Octokit, repo: RepoRef, start: number, end: n
   const total = count.search.issueCount;
   if (total > SPLIT_AT) {
     const mid = start + Math.max(1, Math.round((end - start) / 2 / HOUR)) * HOUR;
-    if ((mid >= end || end - start <= HOUR) && total > SEARCH_CAP) throw new Error(`More than ${SEARCH_CAP} PRs created within one hour at ${iso(start)}; cannot split further.`);
+    if ((mid >= end || end - start <= HOUR) && total > SEARCH_CAP) throw new Error(`More than ${SEARCH_CAP} ${N.plural} created within one hour at ${iso(start)}; cannot split further.`);
   }
   if (total > SPLIT_AT && end - start > HOUR) {
     const mid = start + Math.max(1, Math.round((end - start) / 2 / HOUR)) * HOUR;
     // Both halves in parallel; the limiter caps requests in flight.
-    const [l, r] = await Promise.all([fetchRange(octokit, repo, start, mid, cache, log), fetchRange(octokit, repo, mid, end, cache, log)]);
+    const [l, r] = await Promise.all([fetchRange(kind, octokit, repo, start, mid, cache, log), fetchRange(kind, octokit, repo, mid, end, cache, log)]);
     return [...l, ...r];
   }
 
@@ -131,7 +169,7 @@ async function fetchRange(octokit: Octokit, repo: RepoRef, start: number, end: n
       page = await gh(() =>
         withRetry(
           () => searchQuery(octokit, 
-            `query($q: String!, $first: Int!, $after: String) { search(query: $q, type: ISSUE, first: $first, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ${PR_NODE} } } }`,
+            `query($q: String!, $first: Int!, $after: String) { search(query: $q, type: ISSUE, first: $first, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ${kind === 'pr' ? PR_NODE : ISSUE_NODE} } } }`,
             { q, first: pageSize, after },
           ),
           log,
@@ -145,12 +183,12 @@ async function fetchRange(octokit: Octokit, repo: RepoRef, start: number, end: n
       throw e;
     }
     for (const n of page.search.nodes) {
-      if (n?.number) items.push({ ...toItem('pr', n, repo), mergedAt: n.mergedAt ?? null });
+      if (n?.number) items.push(historyItem(kind, n, repo));
     }
     if (!page.search.pageInfo.hasNextPage) break;
     after = page.search.pageInfo.endCursor;
   }
-  log(`  ${iso(start).slice(0, 13)}h..${iso(end).slice(0, 13)}h: ${items.length} PRs`);
+  log(`  ${iso(start).slice(0, 13)}h..${iso(end).slice(0, 13)}h: ${items.length} ${N.plural}`);
   cache.set(name, items);
   return items;
 }
@@ -172,8 +210,9 @@ export async function countDuplicateMentions(octokit: Octokit, repo: RepoRef): P
  * Answer key: PRs created in [from, to] whose comments contain "duplicate of", then the maintainer
  * comments themselves (search also matches PR descriptions and non-maintainers, so we re-check).
  */
-export async function fetchAnswerKey(octokit: Octokit, repo: RepoRef, from: Date, to: Date, cache: Cache, log: HistoryLog): Promise<KeyPair[]> {
-  const name = `key-${day(from)}_${day(to)}.json`;
+export async function fetchAnswerKey(octokit: Octokit, repo: RepoRef, from: Date, to: Date, cache: Cache, log: HistoryLog, kind: Kind = 'pr'): Promise<KeyPair[]> {
+  const N = NAMES[kind];
+  const name = `${N.key}-${day(from)}_${day(to)}.json`;
   const cached = cache.get<KeyPair[]>(name);
   if (cached) {
     log(`Answer key ${day(from)}..${day(to)}: ${cached.length} pairs (cached)`);
@@ -187,12 +226,12 @@ export async function fetchAnswerKey(octokit: Octokit, repo: RepoRef, from: Date
   await Promise.all(
     jobs.map(async ([phrase, date]) => {
       let after: string | null = null;
-      const q = `repo:${repo.owner}/${repo.repo} is:pr ${phrase} created:${date}`;
+      const q = `repo:${repo.owner}/${repo.repo} ${N.search} ${phrase} created:${date}`;
       for (;;) {
         const page: SearchPage = await gh(() =>
           withRetry(
             () => searchQuery(octokit, 
-              `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 100, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { number } } } }`,
+              `query($q: String!, $after: String) { search(query: $q, type: ISSUE, first: 100, after: $after) { issueCount pageInfo { hasNextPage endCursor } nodes { ... on PullRequest { number } ... on Issue { number } } } }`,
               { q, after },
             ),
             log,
@@ -206,7 +245,7 @@ export async function fetchAnswerKey(octokit: Octokit, repo: RepoRef, from: Date
     }),
   );
   const unique = [...new Set(numbers)];
-  log(`Answer key: ${unique.length} PRs mention a duplicate; reading their comments`);
+  log(`Answer key: ${unique.length} ${N.plural} mention a duplicate; reading their comments`);
 
   const key: KeyPair[] = [];
   const batches: number[][] = [];
@@ -214,7 +253,7 @@ export async function fetchAnswerKey(octokit: Octokit, repo: RepoRef, from: Date
   await Promise.all(
     batches.map(async (batch) => {
       const fields = batch
-        .map((n) => `p${n}: pullRequest(number: ${n}) { author { login } comments(last: 50) { nodes { author { login } authorAssociation body } } }`)
+        .map((n) => `p${n}: ${N.field}(number: ${n}) { author { login } comments(last: 50) { nodes { author { login } authorAssociation body } } }`)
         .join('\n');
       const res = await gh(() =>
         withRetry(
@@ -235,7 +274,7 @@ export async function fetchAnswerKey(octokit: Octokit, repo: RepoRef, from: Date
   );
   key.sort((a, b) => a.dup - b.dup || a.original - b.original);
   const byAuthor = key.filter((k) => k.source === 'author').length;
-  log(`Answer key ${day(from)}..${day(to)}: ${key.length} human-confirmed pairs (${key.length - byAuthor} by maintainers, ${byAuthor} by the PR's own author)`);
+  log(`Answer key ${day(from)}..${day(to)}: ${key.length} human-confirmed pairs (${key.length - byAuthor} by maintainers, ${byAuthor} by the item's own author)`);
   cache.set(name, key);
   return key;
 }

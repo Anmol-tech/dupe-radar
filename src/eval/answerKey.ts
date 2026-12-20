@@ -62,7 +62,7 @@ export function keyPairsFromComments(number: number, comments: RawComment[], rep
 
 /** GitHub Apps end in [bot]; some automation runs on plain accounts, so known names are listed too. */
 const BOT_ACCOUNTS = new Set(['clawsweeper', 'roboclaw-bot', 'brewtestbot', 'pytorchmergebot', 'pytorchbot', 'bors', 'rustbot', 'rust-highfive', 'k8s-ci-robot', 'k8s-triage-robot', 'home-assistant']);
-function isBot(login: string): boolean {
+export function isBot(login: string): boolean {
   const l = login.toLowerCase();
   return l.endsWith('[bot]') || l.endsWith('-bot') || BOT_ACCOUNTS.has(l);
 }

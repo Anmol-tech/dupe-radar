@@ -18,6 +18,10 @@ export interface Item {
   mergedAt?: string | null;
   /** Last activity time (live runs only). */
   updatedAt?: string;
+  /** Issues only, history replay: merged PRs that fixed it (two issues fixed by different PRs are not duplicates). */
+  fixedBy?: number[];
+  /** Issues only, history replay: a person used GitHub's "Mark as duplicate" pointing at this issue number. */
+  markedDuplicateOf?: { original: number; by: string };
   /** PR opened from a fork (live runs only). Fork PRs get no write token on `pull_request`, so the sweep handles them. */
   fromFork?: boolean;
 }

@@ -195,14 +195,18 @@ export class Detector {
     for (const other of among) {
       if (this.eligibility(target, other)) continue;
       const c = this.score(target, other);
-      if (c.score >= this.config.shortlistThreshold) out.push(c);
+      if (c.score >= this.shortlistFor(target)) out.push(c);
     }
     return out.sort((x, y) => y.score - x.score).slice(0, MAX_CANDIDATES);
   }
 
+  private shortlistFor(it: Item): number {
+    return it.kind === 'issue' ? (this.config.issueShortlistThreshold ?? this.config.shortlistThreshold) : this.config.shortlistThreshold;
+  }
+
   /** Rules-only verdict: the combined score is the confidence. */
   rulesVerdict(c: Candidate): Verdict {
-    const verdict = c.score >= this.config.threshold ? 'duplicate' : c.score >= this.config.shortlistThreshold ? 'overlaps' : 'different';
+    const verdict = c.score >= this.config.threshold ? 'duplicate' : c.score >= this.shortlistFor(c.target) ? 'overlaps' : 'different';
     return { verdict, confidence: round(c.score), reason: explainSignals(c), source: 'rules' };
   }
 

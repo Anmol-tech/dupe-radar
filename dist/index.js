@@ -24172,13 +24172,16 @@ ${this.body(it)}`));
     for (const other of among) {
       if (this.eligibility(target, other)) continue;
       const c = this.score(target, other);
-      if (c.score >= this.config.shortlistThreshold) out.push(c);
+      if (c.score >= this.shortlistFor(target)) out.push(c);
     }
     return out.sort((x, y) => y.score - x.score).slice(0, MAX_CANDIDATES);
   }
+  shortlistFor(it) {
+    return it.kind === "issue" ? this.config.issueShortlistThreshold ?? this.config.shortlistThreshold : this.config.shortlistThreshold;
+  }
   /** Rules-only verdict: the combined score is the confidence. */
   rulesVerdict(c) {
-    const verdict = c.score >= this.config.threshold ? "duplicate" : c.score >= this.config.shortlistThreshold ? "overlaps" : "different";
+    const verdict = c.score >= this.config.threshold ? "duplicate" : c.score >= this.shortlistFor(c.target) ? "overlaps" : "different";
     return { verdict, confidence: round(c.score), reason: explainSignals(c), source: "rules" };
   }
   /** Confident matches for one target, best first, at most `maxMatches`. */
@@ -24315,6 +24318,7 @@ function defaultConfig() {
     baseUrl: "",
     threshold: 0.85,
     shortlistThreshold: 0.45,
+    issueShortlistThreshold: 0.45,
     mode: "comment",
     label: "possible-duplicate",
     ignoreLabel: "not-a-duplicate",
@@ -24327,6 +24331,10 @@ function defaultConfig() {
     backlogComment: false,
     sweepMinutes: 30
   };
+}
+function defaultIssueShortlist(provider) {
+  const p = provider.trim().toLowerCase();
+  return p === "" || p === "none" ? 0.45 : 0.2;
 }
 function defaultThreshold(provider) {
   const p = provider.trim().toLowerCase();
@@ -24370,6 +24378,7 @@ function parseConfig(get) {
     // Empty = data-backed default: 0.85 for rules only, 0.80 with a model (see README "Accuracy").
     threshold: num("threshold", get("threshold"), defaultThreshold(get("provider")), 0, 1),
     shortlistThreshold: num("shortlist-threshold", get("shortlist-threshold"), d.shortlistThreshold, 0, 1),
+    issueShortlistThreshold: num("issue-shortlist-threshold", get("issue-shortlist-threshold"), defaultIssueShortlist(get("provider")), 0, 1),
     mode: oneOf("mode", get("mode"), ["comment", "label", "both", "dry-run"], d.mode),
     label: get("label").trim() || d.label,
     ignoreLabel: get("ignore-label").trim() || d.ignoreLabel,

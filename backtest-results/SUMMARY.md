@@ -101,3 +101,69 @@
 | rules + typesafe/jev-1.16 @0.80 | 29,776 | 69.2% (9 / 13) | 0.3% (24 / 7957) | 18.7 |
 | rules only @0.75 | 29,776 | 84.6% (11 / 13) | 8.1% (641 / 7957) | 68.4 |
 | rules only @0.80 | 29,776 | 84.6% (11 / 13) | 5.3% (423 / 7957) | 49.1 |
+
+## Issues
+
+| Repo | Window | Mode | Issues replayed | Catch rate | Caught / catchable | False alarms on look-alikes | Comments / 1,000 issues | Unconfirmed flags |
+|---|---|---|---|---|---|---|---|---|
+| home-assistant/core | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free | 2,649 | 8.3% | 1 / 12 | 0.1% (1 / 1899) | 40.0 | 147 |
+| home-assistant/core | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 | 2,649 | 8.3% | 1 / 12 | 0.1% (1 / 1899) | 42.3 | 157 |
+| home-assistant/core | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.20 | 2,649 | 33.3% | 4 / 12 | 0.1% (2 / 2029) | 60.0 | 215 |
+| home-assistant/core | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.30 | 2,649 | 16.7% | 2 / 12 | 0.1% (1 / 1978) | 52.1 | 188 |
+| home-assistant/core | 2026-10-05 → 2026-12-03 | rules only | 2,649 | 0.0% | 0 / 12 | 8.6% (164 / 1899) | 97.0 | 642 |
+| home-assistant/core | 2026-10-05 → 2026-12-03 | rules only @0.80 | 2,649 | 0.0% | 0 / 12 | 21.1% (400 / 1899) | 133.3 | 929 |
+| home-assistant/core | 2026-10-05 → 2026-12-03 | rules only @0.80 s0.20 | 2,649 | 0.0% | 0 / 12 | 19.7% (400 / 2029) | 133.3 | 929 |
+| home-assistant/core | 2026-10-05 → 2026-12-03 | rules only @0.80 s0.30 | 2,649 | 0.0% | 0 / 12 | 20.2% (400 / 1978) | 133.3 | 929 |
+| kubernetes/kubernetes | 2026-09-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free | 499 | 0.0% | 0 / 1 | 0.0% (0 / 5) | 8.0 | 4 |
+| kubernetes/kubernetes | 2026-09-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 | 499 | 0.0% | 0 / 1 | 0.0% (0 / 5) | 8.0 | 4 |
+| kubernetes/kubernetes | 2026-09-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.20 | 499 | 0.0% | 0 / 1 | 0.0% (0 / 8) | 10.0 | 5 |
+| kubernetes/kubernetes | 2026-09-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.30 | 499 | 0.0% | 0 / 1 | 0.0% (0 / 7) | 10.0 | 5 |
+| kubernetes/kubernetes | 2026-09-05 → 2026-12-03 | rules only | 499 | 0.0% | 0 / 1 | 20.0% (1 / 5) | 12.0 | 9 |
+| kubernetes/kubernetes | 2026-09-05 → 2026-12-03 | rules only @0.80 | 499 | 0.0% | 0 / 1 | 20.0% (1 / 5) | 12.0 | 9 |
+| kubernetes/kubernetes | 2026-09-05 → 2026-12-03 | rules only @0.80 s0.20 | 499 | 0.0% | 0 / 1 | 12.5% (1 / 8) | 12.0 | 9 |
+| kubernetes/kubernetes | 2026-09-05 → 2026-12-03 | rules only @0.80 s0.30 | 499 | 0.0% | 0 / 1 | 14.3% (1 / 7) | 12.0 | 9 |
+| openclaw/openclaw | 2026-11-19 → 2026-11-25 | rules + perplexity/pplx-decider-v1.3:free | 946 | 50.0% | 1 / 2 | 0.0% (0 / 5) | 25.4 | 51 |
+| openclaw/openclaw | 2026-11-19 → 2026-11-25 | rules + perplexity/pplx-decider-v1.3:free @0.80 | 946 | 50.0% | 1 / 2 | 0.0% (0 / 5) | 28.5 | 60 |
+| openclaw/openclaw | 2026-11-19 → 2026-11-25 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.20 | 946 | 100.0% | 2 / 2 | 0.0% (0 / 60) | 34.9 | 65 |
+| openclaw/openclaw | 2026-11-19 → 2026-11-25 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.30 | 946 | 100.0% | 2 / 2 | 0.0% (0 / 26) | 32.8 | 63 |
+| openclaw/openclaw | 2026-11-19 → 2026-11-25 | rules only | 946 | 0.0% | 0 / 2 | 0.0% (0 / 5) | 32.8 | 73 |
+| openclaw/openclaw | 2026-11-19 → 2026-11-25 | rules only @0.80 | 946 | 0.0% | 0 / 2 | 0.0% (0 / 5) | 41.2 | 88 |
+| openclaw/openclaw | 2026-11-19 → 2026-11-25 | rules only @0.80 s0.20 | 946 | 0.0% | 0 / 2 | 0.0% (0 / 60) | 41.2 | 88 |
+| openclaw/openclaw | 2026-11-19 → 2026-11-25 | rules only @0.80 s0.30 | 946 | 0.0% | 0 / 2 | 0.0% (0 / 26) | 41.2 | 88 |
+| pytorch/pytorch | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free | 1,862 | 17.4% | 4 / 23 | n/a (0 / 0) | 9.1 | 13 |
+| pytorch/pytorch | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 | 1,862 | 17.4% | 4 / 23 | n/a (0 / 0) | 9.1 | 13 |
+| pytorch/pytorch | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.20 | 1,862 | 34.8% | 8 / 23 | n/a (0 / 0) | 15.6 | 21 |
+| pytorch/pytorch | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.30 | 1,862 | 30.4% | 7 / 23 | n/a (0 / 0) | 12.9 | 17 |
+| pytorch/pytorch | 2026-10-05 → 2026-12-03 | rules only | 1,862 | 39.1% | 9 / 23 | n/a (0 / 0) | 64.4 | 184 |
+| pytorch/pytorch | 2026-10-05 → 2026-12-03 | rules only @0.80 | 1,862 | 47.8% | 11 / 23 | n/a (0 / 0) | 81.6 | 289 |
+| pytorch/pytorch | 2026-10-05 → 2026-12-03 | rules only @0.80 s0.20 | 1,862 | 47.8% | 11 / 23 | n/a (0 / 0) | 81.6 | 289 |
+| pytorch/pytorch | 2026-10-05 → 2026-12-03 | rules only @0.80 s0.30 | 1,862 | 47.8% | 11 / 23 | n/a (0 / 0) | 81.6 | 289 |
+| rust-lang/rust | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free | 828 | 0.0% | 0 / 4 | 0.0% (0 / 85) | 7.2 | 6 |
+| rust-lang/rust | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 | 828 | 0.0% | 0 / 4 | 0.0% (0 / 85) | 12.1 | 15 |
+| rust-lang/rust | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.20 | 828 | 25.0% | 1 / 4 | 0.0% (0 / 136) | 13.3 | 16 |
+| rust-lang/rust | 2026-10-05 → 2026-12-03 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.30 | 828 | 25.0% | 1 / 4 | 0.0% (0 / 120) | 13.3 | 16 |
+| rust-lang/rust | 2026-10-05 → 2026-12-03 | rules only | 828 | 0.0% | 0 / 4 | 0.0% (0 / 85) | 10.9 | 20 |
+| rust-lang/rust | 2026-10-05 → 2026-12-03 | rules only @0.80 | 828 | 0.0% | 0 / 4 | 0.0% (0 / 85) | 18.1 | 29 |
+| rust-lang/rust | 2026-10-05 → 2026-12-03 | rules only @0.80 s0.20 | 828 | 0.0% | 0 / 4 | 0.0% (0 / 136) | 18.1 | 29 |
+| rust-lang/rust | 2026-10-05 → 2026-12-03 | rules only @0.80 s0.30 | 828 | 0.0% | 0 / 4 | 0.0% (0 / 120) | 18.1 | 29 |
+| walidboulanouar/freefall | 2026-12-15 → 2026-12-17 | rules + perplexity/pplx-decider-v1.3:free | 213 | n/a | 0 / 0 | n/a (0 / 0) | 14.1 | 3 |
+| walidboulanouar/freefall | 2026-12-15 → 2026-12-17 | rules + perplexity/pplx-decider-v1.3:free @0.80 | 213 | n/a | 0 / 0 | n/a (0 / 0) | 14.1 | 3 |
+| walidboulanouar/freefall | 2026-12-15 → 2026-12-17 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.20 | 213 | n/a | 0 / 0 | n/a (0 / 0) | 18.8 | 4 |
+| walidboulanouar/freefall | 2026-12-15 → 2026-12-17 | rules + perplexity/pplx-decider-v1.3:free @0.80 s0.30 | 213 | n/a | 0 / 0 | n/a (0 / 0) | 18.8 | 4 |
+| walidboulanouar/freefall | 2026-12-15 → 2026-12-17 | rules only | 213 | n/a | 0 / 0 | n/a (0 / 0) | 0.0 | 0 |
+| walidboulanouar/freefall | 2026-12-15 → 2026-12-17 | rules only @0.80 | 213 | n/a | 0 / 0 | n/a (0 / 0) | 0.0 | 0 |
+| walidboulanouar/freefall | 2026-12-15 → 2026-12-17 | rules only @0.80 s0.20 | 213 | n/a | 0 / 0 | n/a (0 / 0) | 0.0 | 0 |
+| walidboulanouar/freefall | 2026-12-15 → 2026-12-17 | rules only @0.80 s0.30 | 213 | n/a | 0 / 0 | n/a (0 / 0) | 0.0 | 0 |
+
+**Issues, all repos pooled**
+
+| Mode | Issues replayed | Catch rate | False alarms on look-alikes | Comments / 1,000 issues |
+|---|---|---|---|---|
+| rules + perplexity/pplx-decider-v1.3:free | 6,997 | 14.3% (6 / 42) | 0.1% (1 / 1994) | 22.9 |
+| rules + perplexity/pplx-decider-v1.3:free @0.80 | 6,997 | 14.3% (6 / 42) | 0.1% (1 / 1994) | 24.7 |
+| rules + perplexity/pplx-decider-v1.3:free @0.80 s0.20 | 6,997 | 35.7% (15 / 42) | 0.1% (2 / 2233) | 34.4 |
+| rules + perplexity/pplx-decider-v1.3:free @0.80 s0.30 | 6,997 | 28.6% (12 / 42) | 0.0% (1 / 2131) | 30.4 |
+| rules only | 6,997 | 21.4% (9 / 42) | 8.3% (165 / 1994) | 60.5 |
+| rules only @0.80 | 6,997 | 26.2% (11 / 42) | 20.1% (401 / 1994) | 80.7 |
+| rules only @0.80 s0.20 | 6,997 | 26.2% (11 / 42) | 18.0% (401 / 2233) | 80.7 |
+| rules only @0.80 s0.30 | 6,997 | 26.2% (11 / 42) | 18.8% (401 / 2131) | 80.7 |
