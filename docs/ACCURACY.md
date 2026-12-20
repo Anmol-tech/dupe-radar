@@ -6,6 +6,8 @@
 
 **With a free decision model, Dupe Radar caught 12 of 13 human-confirmed duplicate PRs and raised a false alarm on 0.3% of look-alike PRs, across 29,776 real PRs from 7 public repos.**
 
+**Against the methods other tools use** (embeddings, fuzzy title matching), at the same noise level it catches 4–6× more duplicate PRs, and on issues it raises a small fraction of their false alarms. See [Compared with other approaches](#compared-with-other-approaches).
+
 **On issues it is just as precise but catches less:** 15 of 42 confirmed issue duplicates, with 0.1% false alarms, across 6,997 issues. See [Issues](#issues).
 
 | Setup (threshold) | Duplicates caught | False alarms on look-alikes | Comments per 1,000 PRs | Model cost |
@@ -259,6 +261,47 @@ The action now ships with these defaults: with a model, issue pairs are shortlis
 **Where the misses come from**
 - **Never shortlisted.** Most of the remaining misses share almost no words, so they score under 0.20 and the model never sees them. Matching by meaning (embeddings) would be the next step.
 - **"Overlaps" verdicts.** A few pairs the model saw got "overlaps" at 92–96% where maintainers said duplicate.
+
+---
+
+## Compared with other approaches
+
+**At the same noise level, Dupe Radar catches 4–6× more duplicate PRs than the methods other tools use, and on issues it raises a small fraction of their false alarms.**
+
+Installable duplicate detectors are built on one of two methods: **embeddings**, which compare the meaning of titles and descriptions above a similarity threshold (the AI duplicate-detector actions, vector-database bots, and broadly GitHub's own similar-issue suggestions), or **fuzzy title matching** (simple bots). None of them publishes accuracy numbers. So we ran both methods on exactly the same replay, answer key and look-alike pairs as above. Embeddings came from `openai/text-embedding-3-small` (title plus the first 2,000 characters of the description, at a cost of $0.32). Each method lists up to 3 matches above its threshold.
+
+**Pull requests** (29,776 PRs, 13 catchable duplicates, 7,957 look-alike pairs)
+
+| Method | Caught | False alarms on look-alikes | Comments per 1,000 PRs |
+|---|---|---|---|
+| **Dupe Radar** (rules + free decision model) | **12 / 13** | **0.3%** | **20.5** |
+| Embeddings, threshold 0.95 (same noise as Dupe Radar) | 2 / 13 | 4.8% | 17.8 |
+| Embeddings, threshold 0.85 (a common default) | 8 / 13 | 26.5% | 100.1 |
+| Embeddings, threshold 0.70 (as many catches as Dupe Radar) | 12 / 13 | 47.1% | 475.3 |
+| Fuzzy title match, threshold 0.95 | 3 / 13 | 4.0% | 15.4 |
+| Fuzzy title match, threshold 0.70 | 6 / 13 | 32.9% | 140.0 |
+
+To catch as many duplicate PRs as Dupe Radar, embeddings must comment on almost half of all PRs (475 per 1,000), and about half of their flags on look-alikes are wrong. Embeddings can't see that two PRs close the same issue or change the same files, which is what gives duplicate PRs away.
+
+**Issues** (6,997 issues, 42 catchable duplicates, 2,233 look-alike pairs)
+
+| Method | Caught | False alarms on look-alikes | Comments per 1,000 issues |
+|---|---|---|---|
+| **Dupe Radar** (rules + free decision model) | **15 / 42** | **0.1%** | **34.4** |
+| Embeddings, threshold 0.95 | 8 / 42 | 1.8% | 45.3 |
+| Embeddings, threshold 0.80 (about as many catches as Dupe Radar) | 17 / 42 | 18.0% | 161.1 |
+| Embeddings, threshold 0.70 | 31 / 42 | 22.2% | 445.3 |
+| Fuzzy title match, threshold 0.95 | 6 / 42 | 0.1% | 32.0 |
+| Fuzzy title match, threshold 0.80 | 9 / 42 | 10.7% | 88.0 |
+
+On issues, embeddings can find more duplicates, but only by flooding the tracker. At threshold 0.70 they catch 31 of 42 while commenting on 45% of all new issues, with 22% false alarms on look-alikes. At Dupe Radar's catch level, they make about 5× more comments and about 200× more false alarms on look-alikes (18.0% against 0.09%).
+
+**Caveats**
+- The look-alike pairs come from Dupe Radar's own rules shortlist, so they are the pairs that look most alike *to Dupe Radar*. "Comments per 1,000" doesn't depend on that choice, and it tells the same story.
+- This tests each method, not each product. A tool that adds its own extra checks could do better than its bare method. None of the tools publishes results to compare.
+- Embeddings catch reworded issue duplicates that Dupe Radar's rules never shortlist. Using embeddings to *shortlist* and the decision model to *decide* is the most promising way to raise Dupe Radar's issue catch rate.
+
+Reproduce with `npx tsx scripts/baseline.ts` (add `--estimate` first to see the cost). Full table: [`backtest-results/BASELINES.md`](../backtest-results/BASELINES.md).
 
 ---
 

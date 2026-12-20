@@ -206,6 +206,8 @@ Full report with every run, charts and the misses explained: **[docs/ACCURACY.md
 
 **Issues** are harder: duplicate reports are often worded very differently. Across 6,997 issues from 6 repos, the free model caught **36% (15 / 42)** of human-confirmed issue duplicates, with **0.1%** false alarms on look-alike issues. When it comments it is almost always right, but it misses most issue duplicates. Details are in the [accuracy report](docs/ACCURACY.md#issues).
 
+**Compared with other approaches:** most duplicate detectors compare embeddings (meaning) or fuzzy titles against a threshold, and none publishes accuracy. We ran both methods on the same data. To catch as many duplicate PRs as Dupe Radar (12 of 13), embeddings must comment on 475 of every 1,000 PRs, against Dupe Radar's 20.5. On issues, at Dupe Radar's catch level, embeddings make about 5× more comments and many times more false alarms. See [the comparison](docs/ACCURACY.md#compared-with-other-approaches).
+
 **Cost:** the free model costs $0. The paid decision models cost about $0.00002 per pair, which is cents per month even for the busiest repos. The whole 7-repo benchmark with two paid models cost about $1.50.
 
 **Reproduce:** `scripts/run-all.sh` (needs `gh` auth, plus `OPENROUTER_API_KEY` in `.env` for the models), then `scripts/sweep.sh` to rescore from cache at no cost. Results go to `backtest-results/SUMMARY.md`. *Not yet included: a PRism baseline.*

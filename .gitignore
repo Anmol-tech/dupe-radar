@@ -7,3 +7,4 @@ node_modules/
 !backtest-results/
 backtest-results/*
 !backtest-results/SUMMARY.md
+!backtest-results/BASELINES.md
