@@ -299,7 +299,17 @@ On issues, embeddings can find more duplicates, but only by flooding the tracker
 **Caveats**
 - The look-alike pairs come from Dupe Radar's own rules shortlist, so they are the pairs that look most alike *to Dupe Radar*. "Comments per 1,000" doesn't depend on that choice, and it tells the same story.
 - This tests each method, not each product. A tool that adds its own extra checks could do better than its bare method. None of the tools publishes results to compare.
-- Embeddings catch reworded issue duplicates that Dupe Radar's rules never shortlist. Using embeddings to *shortlist* and the decision model to *decide* is the most promising way to raise Dupe Radar's issue catch rate.
+- Embeddings catch reworded issue duplicates that Dupe Radar's rules never shortlist.
+
+**Hybrid test: embeddings to shortlist, the decision model to decide.** For each issue we added up to 5 of the open issues nearest in meaning to the rules' shortlist, and let the free decision model judge every pair:
+
+| Issue shortlist | Caught | False alarms on look-alikes | Comments / 1,000 issues | Model calls / issue |
+|---|---|---|---|---|
+| Rules only (shipped) | 15 / 42 (35.7%) | 0.1% | 34.4 | 2.4 |
+| Rules + embeddings ≥ 0.80 | 17 / 42 (40.5%) | 0.1% | 36.0 | 2.5 |
+| Rules + embeddings ≥ 0.65 | 18 / 42 (42.9%) | 0.1% | 40.4 | 3.9 |
+
+The gain is real but small, and the noise stays as low. Most remaining misses are now pairs the model did judge: 13 got "overlaps" (8 of them the pytorch umbrella issue), and 5 got "duplicate" below the 0.80 threshold. Only about 6 were never shortlisted. The shortlist is no longer the main limit; the model's verdict is. Embeddings would also add a second key and roughly 1¢ per run to embed the open issues, so they are not in v1. Reproduce with `npx tsx scripts/hybrid.ts` (results in [`backtest-results/HYBRID.md`](../backtest-results/HYBRID.md)).
 
 Reproduce with `npx tsx scripts/baseline.ts` (add `--estimate` first to see the cost). Full table: [`backtest-results/BASELINES.md`](../backtest-results/BASELINES.md).
 
