@@ -59,7 +59,8 @@ export async function decide(
         (verdict.source === 'model' ? `, model ${verdict.verdict} ${verdict.confidence.toFixed(2)}` : '') +
         ` — ${verdict.reason}`,
     );
-    if (verdict.verdict === 'duplicate' && verdict.confidence >= config.threshold) matches.push({ candidate, verdict });
+    const bar = candidate.target.kind === 'issue' ? (config.issueThreshold ?? config.threshold) : config.threshold;
+    if (verdict.verdict === 'duplicate' && verdict.confidence >= bar) matches.push({ candidate, verdict });
   }
   return matches.sort((a, b) => b.verdict.confidence - a.verdict.confidence).slice(0, config.maxMatches);
 }

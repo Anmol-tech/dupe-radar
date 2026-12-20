@@ -66,6 +66,9 @@ describe('Detector', () => {
     expect(new Detector([a, b], cfg()).detect(b)).toHaveLength(1);
     expect(new Detector([a, { ...b, labels: ['not-a-duplicate'] }], cfg()).detect({ ...b, labels: ['not-a-duplicate'] })).toEqual([]);
     expect(new Detector([{ ...a, author: 'dependabot[bot]' }, b], cfg()).detect(b)).toEqual([]);
+    // GraphQL reports bots without the [bot] suffix; they must still be skipped.
+    expect(new Detector([{ ...a, author: 'github-actions' }, b], cfg()).detect(b)).toEqual([]);
+    expect(new Detector([a, { ...b, author: 'Dependabot' }], cfg()).detect({ ...b, author: 'Dependabot' })).toEqual([]);
     const titleOnly = new Detector([a, b], cfg({ signals: ['title'] }));
     expect(titleOnly.score(b, a).signals.map((s) => s.name)).toEqual(['title']);
   });

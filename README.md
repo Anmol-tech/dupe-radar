@@ -126,6 +126,7 @@ The model only answers the question. The code then decides: Dupe Radar acts only
 | `mode` | `comment` | `comment`, `label`, `both`, or `dry-run` (log only) |
 | `threshold` | 0.85 rules-only, 0.80 with a model | Confidence needed before acting (defaults from the backtest) |
 | `shortlist-threshold` | `0.45` | Rules score a PR pair needs to be considered at all |
+| `issue-threshold` | same as `threshold` | Confidence needed before acting on an issue. Lower it (e.g. `0.60`) for more coverage on issues, at the cost of more comments. |
 | `issue-shortlist-threshold` | 0.20 with a model, 0.45 rules only | The same for issues. Reworded issue duplicates score low, so the model judges more of them. |
 | `signals` | all | Any of `linked-issue, title, files, body` |
 | `ignore-paths` | | Extra globs of changed files to ignore |
@@ -177,19 +178,19 @@ Full report with every run, charts and the misses explained: **[docs/ACCURACY.md
 
 | Setup | Duplicates caught | False alarms on look-alikes¹ | Comments per 1,000 PRs |
 |---|---|---|---|
-| Rules only (threshold 0.85) | 69% (9 / 13) | 3.0% (240 / 7,957) | 32.8 |
-| **Rules + free decision model** (`openrouter-decisions`, `perplexity/pplx-decider-v1.3:free`, threshold 0.80) | **92% (12 / 13)** | **0.3% (22 / 7,957)** | **20.5** |
-| Rules + `liquid/d1.3` (0.80) | 77% (10 / 13) | 0.3% (25 / 7,957) | 19.4 |
-| Rules + `typesafe/jev-1.16` (0.80) | 69% (9 / 13) | 0.3% (24 / 7,957) | 18.7 |
+| Rules only (threshold 0.85) | 69% (9 / 13) | 3.0% (240 / 7,902) | 32.4 |
+| **Rules + free decision model** (`openrouter-decisions`, `perplexity/pplx-decider-v1.3:free`, threshold 0.80) | **92% (12 / 13)** | **0.3% (22 / 7,902)** | **20.2** |
+| Rules + `liquid/d1.3` (0.80) | 77% (10 / 13) | 0.3% (25 / 7,902) | 19.2 |
+| Rules + `typesafe/jev-1.16` (0.80) | 69% (9 / 13) | 0.3% (24 / 7,902) | 18.5 |
 
 **Per repo** (rules only → rules + free decision model)
 
 | Repo | PRs replayed | Caught | False alarms¹ | Comments / 1,000 PRs |
 |---|---|---|---|---|
 | kubernetes/kubernetes | 2,240 | 1/2 → **2/2** | 28.4% → **3.2%** | 80.4 → **41.1** |
-| pytorch/pytorch | 6,021 | 3/5 → **4/5** | 56.3% → **0%** | 66.6 → **47.8** |
+| pytorch/pytorch | 6,021 | 3/5 → **4/5** | 69.2% → **0%** | 65.6 → **47.7** |
 | rust-lang/rust | 2,350 | n/a² | 0.8% → 0.8% | 45.5 → **5.5** |
-| home-assistant/core | 9,237 | 2/3 → **3/3** | 1.3% → **0.1%** | 19.2 → **8.6** |
+| home-assistant/core | 9,237 | 2/3 → **3/3** | 1.4% → **0.1%** | 18.6 → **7.7** |
 | openclaw/openclaw | 2,498 | 1/1 → 1/1 | 1.7% → **0.6%** | 21.6 → 23.6 |
 | Homebrew/homebrew-core | 6,079 | n/a² | 0.3% → 0% | 1.5 → 1.3 |
 | walidboulanouar/freefall³ | 1,351 | 2/2 → 2/2 | n/a | 35.5 → 52.6 |
@@ -206,7 +207,7 @@ Full report with every run, charts and the misses explained: **[docs/ACCURACY.md
 
 **Issues** are harder: duplicate reports are often worded very differently. Across 6,997 issues from 6 repos, the free model caught **36% (15 / 42)** of human-confirmed issue duplicates, with **0.1%** false alarms on look-alike issues. When it comments it is almost always right, but it misses most issue duplicates. Details are in the [accuracy report](docs/ACCURACY.md#issues).
 
-**Compared with other approaches:** most duplicate detectors compare embeddings (meaning) or fuzzy titles against a threshold, and none publishes accuracy. We ran both methods on the same data. To catch as many duplicate PRs as Dupe Radar (12 of 13), embeddings must comment on 475 of every 1,000 PRs, against Dupe Radar's 20.5. On issues, at Dupe Radar's catch level, embeddings make about 5× more comments and many times more false alarms. See [the comparison](docs/ACCURACY.md#compared-with-other-approaches).
+**Compared with other approaches:** most duplicate detectors compare embeddings (meaning) or fuzzy titles against a threshold, and none publishes accuracy. We ran both methods on the same data. To catch as many duplicate PRs as Dupe Radar (12 of 13), embeddings must comment on 475 of every 1,000 PRs, against Dupe Radar's 20.2. On issues, at Dupe Radar's catch level, embeddings make about 5× more comments and many times more false alarms. See [the comparison](docs/ACCURACY.md#compared-with-other-approaches).
 
 **Cost:** the free model costs $0. The paid decision models cost about $0.00002 per pair, which is cents per month even for the busiest repos. The whole 7-repo benchmark with two paid models cost about $1.50.
 

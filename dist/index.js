@@ -24050,7 +24050,7 @@ var Detector = class {
     this.config = config;
     this.keepPath = pathFilter(config.ignorePaths);
     this.enabled = new Set(config.signals);
-    this.skipAuthors = new Set(config.skipAuthors.map((a) => a.toLowerCase()));
+    this.skipAuthors = new Set(config.skipAuthors.map(botless));
     this.learnTemplate();
     for (const it of pool) this.index(it);
   }
@@ -24102,7 +24102,7 @@ ${this.body(it)}`));
     return p;
   }
   ignored(it) {
-    return this.skipAuthors.has(it.author.toLowerCase()) || it.labels.includes(this.config.ignoreLabel);
+    return this.skipAuthors.has(botless(it.author)) || it.labels.includes(this.config.ignoreLabel);
   }
   /** Why a pair is not even considered, or null if it is eligible. */
   eligibility(target, other) {
@@ -24213,6 +24213,9 @@ function explainSignals(c) {
   const parts = c.signals.map((s) => s.detail).join("; ");
   return `${capitalize(parts)}${c.penalties.length ? `, ${c.penalties.join(", ")}` : ""}.`;
 }
+function botless(login) {
+  return login.toLowerCase().replace(/\[bot\]$/, "");
+}
 
 // src/comment.ts
 var MARKER = "<!-- dupe-radar -->";
@@ -24319,6 +24322,7 @@ function defaultConfig() {
     threshold: 0.85,
     shortlistThreshold: 0.45,
     issueShortlistThreshold: 0.45,
+    issueThreshold: 0.85,
     mode: "comment",
     label: "possible-duplicate",
     ignoreLabel: "not-a-duplicate",
@@ -24378,6 +24382,7 @@ function parseConfig(get) {
     // Empty = data-backed default: 0.85 for rules only, 0.80 with a model (see README "Accuracy").
     threshold: num("threshold", get("threshold"), defaultThreshold(get("provider")), 0, 1),
     shortlistThreshold: num("shortlist-threshold", get("shortlist-threshold"), d.shortlistThreshold, 0, 1),
+    issueThreshold: num("issue-threshold", get("issue-threshold"), num("threshold", get("threshold"), defaultThreshold(get("provider")), 0, 1), 0, 1),
     issueShortlistThreshold: num("issue-shortlist-threshold", get("issue-shortlist-threshold"), defaultIssueShortlist(get("provider")), 0, 1),
     mode: oneOf("mode", get("mode"), ["comment", "label", "both", "dry-run"], d.mode),
     label: get("label").trim() || d.label,
@@ -24463,7 +24468,8 @@ async function decide(detector, shortlist, config, judge, budget, log2) {
     log2.info(
       `#${candidate.target.number} vs #${candidate.other.number}: rules ${candidate.score.toFixed(2)}` + (verdict.source === "model" ? `, model ${verdict.verdict} ${verdict.confidence.toFixed(2)}` : "") + ` \u2014 ${verdict.reason}`
     );
-    if (verdict.verdict === "duplicate" && verdict.confidence >= config.threshold) matches.push({ candidate, verdict });
+    const bar = candidate.target.kind === "issue" ? config.issueThreshold ?? config.threshold : config.threshold;
+    if (verdict.verdict === "duplicate" && verdict.confidence >= bar) matches.push({ candidate, verdict });
   }
   return matches.sort((a, b) => b.verdict.confidence - a.verdict.confidence).slice(0, config.maxMatches);
 }

@@ -63,7 +63,7 @@ export class Detector {
   ) {
     this.keepPath = pathFilter(config.ignorePaths);
     this.enabled = new Set(config.signals);
-    this.skipAuthors = new Set(config.skipAuthors.map((a) => a.toLowerCase()));
+    this.skipAuthors = new Set(config.skipAuthors.map(botless));
     this.learnTemplate();
     // IDF is computed over the whole pool first, then vectors are built against it.
     for (const it of pool) this.index(it);
@@ -117,7 +117,7 @@ export class Detector {
   }
 
   private ignored(it: Item): boolean {
-    return this.skipAuthors.has(it.author.toLowerCase()) || it.labels.includes(this.config.ignoreLabel);
+    return this.skipAuthors.has(botless(it.author)) || it.labels.includes(this.config.ignoreLabel);
   }
 
   /** Why a pair is not even considered, or null if it is eligible. */
@@ -250,4 +250,9 @@ export function explainSignals(c: Candidate): string {
   if (!c.signals.length) return 'No shared signals.';
   const parts = c.signals.map((s) => s.detail).join('; ');
   return `${capitalize(parts)}${c.penalties.length ? `, ${c.penalties.join(', ')}` : ''}.`;
+}
+
+/** GitHub's GraphQL API drops the "[bot]" suffix (github-actions[bot] -> github-actions), REST keeps it: compare without it. */
+function botless(login: string): string {
+  return login.toLowerCase().replace(/\[bot\]$/, '');
 }

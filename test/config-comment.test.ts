@@ -19,6 +19,8 @@ describe('parseConfig', () => {
     expect(parseConfig(inputs({ provider: 'openrouter-decisions' })).threshold).toBe(0.8);
     expect(parseConfig(inputs({ provider: 'ollama', threshold: '0.9' })).threshold).toBe(0.9);
     expect(parseConfig(inputs({})).issueShortlistThreshold).toBe(0.45);
+    expect(parseConfig(inputs({ provider: 'openrouter-decisions' })).issueThreshold).toBe(0.8);
+    expect(parseConfig(inputs({ provider: 'openrouter-decisions', 'issue-threshold': '0.6' })).issueThreshold).toBe(0.6);
     expect(parseConfig(inputs({ provider: 'openrouter-decisions' })).issueShortlistThreshold).toBe(0.2);
     expect(parseConfig(inputs({ provider: 'openrouter-decisions', 'issue-shortlist-threshold': '0.3' })).issueShortlistThreshold).toBe(0.3);
   });

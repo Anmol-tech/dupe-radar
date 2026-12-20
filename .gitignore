@@ -8,4 +8,4 @@ node_modules/
 backtest-results/*
 !backtest-results/SUMMARY.md
 !backtest-results/BASELINES.md
-!backtest-results/HYBRID.md
+!backtest-results/ISSUE-TUNING.md

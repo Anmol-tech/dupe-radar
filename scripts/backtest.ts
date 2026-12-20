@@ -89,7 +89,7 @@ const key = [...new Map([...commentKey, ...marked].map((k) => [`${k.dup}-${k.ori
 if (marked.length) log(`Answer key: +${marked.length} "marked as duplicate" events, ${key.length} pairs in all.`);
 const opts = { from, to, onProgress: (d: number, n: number) => log(`  replayed ${d}/${n}`) };
 
-const base: Config = { ...defaultConfig(), threshold: Number(a.threshold), ...(a.shortlist ? { shortlistThreshold: Number(a.shortlist), issueShortlistThreshold: Number(a.shortlist) } : {}) };
+const base: Config = { ...defaultConfig(), threshold: Number(a.threshold), issueThreshold: Number(a.threshold), ...(a.shortlist ? { shortlistThreshold: Number(a.shortlist), issueShortlistThreshold: Number(a.shortlist) } : {}) };
 // Non-default thresholds get their own result files and mode labels, so sweeps don't overwrite each other.
 const sTag = a.shortlist ? ` s${Number(a.shortlist).toFixed(2)}` : '';
 const tTag = (base.threshold === 0.85 ? '' : ` @${base.threshold.toFixed(2)}`) + sTag;

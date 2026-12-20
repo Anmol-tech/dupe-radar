@@ -23,7 +23,9 @@ import type { Candidate, Item, RepoRef } from '../src/types.js';
 const MODEL = 'perplexity/pplx-decider-v1.3:free';
 const EMB = 'emb-issue-openai-text-embedding-3-small-512.json';
 const EMBED_K = 5; // nearest issues by meaning added to each shortlist
-const CUTOFFS = [0.85, 0.8, 0.75, 0.7, 0.65]; // minimum cosine for an embedding candidate
+const CUTOFFS = [0.8]; // minimum cosine for an embedding candidate
+const DUP_AT = [0.8, 0.75, 0.7, 0.65, 0.6, 0.5];
+const OVERLAPS_AT = [2, 0.95, 0.9, 0.85]; // 2 = never
 const THRESHOLD = 0.8;
 const RUNS = [
   { repo: 'home-assistant/core', from: '2026-10-05', to: '2026-12-03', lookback: 30 },
@@ -106,20 +108,28 @@ for (const r of RUNS) {
   }));
   judge.save();
 
-  for (const cutoff of [...CUTOFFS, Number.POSITIVE_INFINITY]) {
-    const flags: Flag[] = [];
-    for (const { target, cands } of lists) {
-      const ms: Flag[] = [];
-      for (const x of cands) {
-        if (!x.viaRules && x.cos < cutoff) continue;
-        const v = judge.has(target.number, x.c.other.number) ? await judge.judge(x.c) : detector.rulesVerdict(x.c);
-        if (v.verdict === 'duplicate' && v.confidence >= THRESHOLD) ms.push({ target: target.number, other: x.c.other.number, confidence: v.confidence, source: v.source, reason: '' });
+  // Grid: shortlist (rules only, or + embeddings >= 0.80) x duplicate threshold x high-confidence "overlaps".
+  for (const cutoff of [Number.POSITIVE_INFINITY, 0.8]) {
+    for (const dupAt of DUP_AT) {
+      for (const overlapsAt of OVERLAPS_AT) {
+        const flags: Flag[] = [];
+        let calls = 0;
+        for (const { target, cands } of lists) {
+          const ms: Flag[] = [];
+          for (const x of cands) {
+            if (!x.viaRules && x.cos < cutoff) continue;
+            calls++;
+            const v = judge.has(target.number, x.c.other.number) ? await judge.judge(x.c) : detector.rulesVerdict(x.c);
+            const hit = (v.verdict === 'duplicate' && v.confidence >= dupAt) || (v.source === 'model' && v.verdict === 'overlaps' && v.confidence >= overlapsAt);
+            if (hit) ms.push({ target: target.number, other: x.c.other.number, confidence: v.confidence, source: v.source, reason: '' });
+          }
+          flags.push(...ms.sort((p, q) => q.confidence - p.confidence).slice(0, cfg.maxMatches));
+        }
+        const m: Metrics = score(items, key, { targets: targets.length, flags, shortlisted: rules.shortlisted, modelCalls: 0, modelFallbacks: 0 }, opts);
+        const label = `${cutoff === Number.POSITIVE_INFINITY ? 'rules' : 'rules + emb 0.80'} | ${dupAt.toFixed(2)} | ${overlapsAt > 1 ? 'off' : overlapsAt.toFixed(2)}`;
+        add(label, m, calls);
       }
-      flags.push(...ms.sort((a, b) => b.confidence - a.confidence).slice(0, cfg.maxMatches));
     }
-    const m: Metrics = score(items, key, { targets: targets.length, flags, shortlisted: rules.shortlisted, modelCalls: 0, modelFallbacks: 0 }, opts);
-    const calls = lists.reduce((n, l) => n + l.cands.filter((x) => x.viaRules || x.cos >= cutoff).length, 0);
-    add(cutoff === Number.POSITIVE_INFINITY ? 'rules shortlist only' : `rules + embeddings ≥ ${cutoff.toFixed(2)}`, m, calls);
   }
 }
 
@@ -132,11 +142,11 @@ const lines = [
   '',
   `Threshold ${THRESHOLD}, up to ${EMBED_K} nearest issues by embedding added per issue, model ${MODEL}.`,
   '',
-  '| Shortlist | Caught | False alarms on look-alikes | Comments / 1,000 issues | Model calls / issue |',
-  '|---|---|---|---|---|',
+  '| Shortlist | Duplicate at | "Overlaps" at | Caught | False alarms on look-alikes | Comments / 1,000 issues | Model calls / issue |',
+  '|---|---|---|---|---|---|---|',
 ];
 for (const [k, x] of totals) lines.push(`| ${k} | ${x.caught} / ${x.catchable} (${pct(x.caught, x.catchable)}) | ${pct(x.laf, x.la)} (${x.laf} / ${x.la}) | ${((1000 * x.commented) / x.targets).toFixed(1)} | ${(x.calls / x.targets).toFixed(1)} |`);
-writeFileSync('backtest-results/HYBRID.md', `${lines.join('\n')}\n`);
+writeFileSync(process.argv.includes('--grid') ? 'backtest-results/ISSUE-TUNING.md' : 'backtest-results/HYBRID.md', `${lines.join('\n')}\n`);
 console.log(lines.join('\n'));
 
 function add(k: string, m: Metrics, calls: number): void {

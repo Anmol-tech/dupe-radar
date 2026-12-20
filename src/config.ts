@@ -16,6 +16,8 @@ export interface Config {
   shortlistThreshold: number;
   /** Shortlist bar for issues. Issue duplicates share fewer words, so with a model it defaults lower (0.20). */
   issueShortlistThreshold: number;
+  /** Confidence needed before acting on an issue. Defaults to `threshold`. */
+  issueThreshold: number;
   mode: Mode;
   label: string;
   /** Items carrying this label are never flagged and never flag others. */
@@ -50,6 +52,7 @@ export function defaultConfig(): Config {
     threshold: 0.85,
     shortlistThreshold: 0.45,
     issueShortlistThreshold: 0.45,
+    issueThreshold: 0.85,
     mode: 'comment',
     label: 'possible-duplicate',
     ignoreLabel: 'not-a-duplicate',
@@ -125,6 +128,7 @@ export function parseConfig(get: (name: string) => string): Config {
     // Empty = data-backed default: 0.85 for rules only, 0.80 with a model (see README "Accuracy").
     threshold: num('threshold', get('threshold'), defaultThreshold(get('provider')), 0, 1),
     shortlistThreshold: num('shortlist-threshold', get('shortlist-threshold'), d.shortlistThreshold, 0, 1),
+    issueThreshold: num('issue-threshold', get('issue-threshold'), num('threshold', get('threshold'), defaultThreshold(get('provider')), 0, 1), 0, 1),
     issueShortlistThreshold: num('issue-shortlist-threshold', get('issue-shortlist-threshold'), defaultIssueShortlist(get('provider')), 0, 1),
     mode: oneOf('mode', get('mode'), ['comment', 'label', 'both', 'dry-run'] as const, d.mode),
     label: get('label').trim() || d.label,

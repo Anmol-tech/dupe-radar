@@ -12,8 +12,8 @@
 
 | Setup (threshold) | Duplicates caught | False alarms on look-alikes | Comments per 1,000 PRs | Model cost |
 |---|---|---|---|---|
-| Rules only (0.85) | 9 / 13 (69.2%) | 3.0% (240 / 7,957) | 32.8 | $0 |
-| **Rules + `pplx-decider` free (0.80)** | **12 / 13 (92.3%)** | **0.3% (22 / 7,957)** | **20.5** | **$0** |
+| Rules only (0.85) | 9 / 13 (69.2%) | 3.0% (240 / 7,902) | 32.4 | $0 |
+| **Rules + `pplx-decider` free (0.80)** | **12 / 13 (92.3%)** | **0.3% (22 / 7,902)** | **20.2** | **$0** |
 
 Adding the model cuts false alarms 10× and comment volume by 38%, and it catches 3 more duplicates. The action now ships with these defaults: a threshold of 0.85 for rules only and 0.80 with a model.
 
@@ -61,22 +61,22 @@ xychart-beta
 
 ## Pooled results: every setup
 
-All 7 repos, 29,776 PRs, 13 catchable pairs and 7,957 look-alike pairs. Sorted by catch rate, then false alarms.
+All 7 repos, 29,776 PRs, 13 catchable pairs and 7,902 look-alike pairs. Sorted by catch rate, then false alarms.
 
 | Setup | Threshold | Caught | Catch rate | False alarms | Comments / 1,000 PRs |
 |---|---|---|---|---|---|
-| Rules + pplx-decider (free) | 0.75 | 13 / 13 | 100.0% | 0.3% (23) | 22.0 |
-| **Rules + pplx-decider (free)** | **0.80** | **12 / 13** | **92.3%** | **0.3% (22)** | **20.5** |
-| Rules + liquid/d1.3 | 0.75 | 12 / 13 | 92.3% | 0.4% (29) | 21.7 |
-| Rules + pplx-decider (free) | 0.85 | 11 / 13 | 84.6% | 0.3% (21) | 18.6 |
-| Rules only | 0.80 | 11 / 13 | 84.6% | 5.3% (423) | 49.1 |
-| Rules only | 0.75 | 11 / 13 | 84.6% | 8.1% (641) | 68.4 |
-| Rules + liquid/d1.3 | 0.80 | 10 / 13 | 76.9% | 0.3% (25) | 19.4 |
-| Rules + typesafe/jev-1.16 | 0.75 | 10 / 13 | 76.9% | 0.3% (24) | 19.7 |
-| Rules + typesafe/jev-1.16 | 0.85 | 9 / 13 | 69.2% | 0.3% (20) | 17.7 |
-| Rules + liquid/d1.3 | 0.85 | 9 / 13 | 69.2% | 0.3% (24) | 16.5 |
-| Rules + typesafe/jev-1.16 | 0.80 | 9 / 13 | 69.2% | 0.3% (24) | 18.7 |
-| Rules only | 0.85 | 9 / 13 | 69.2% | 3.0% (240) | 32.8 |
+| Rules + pplx-decider (free) | 0.75 | 13 / 13 | 100.0% | 0.3% (23) | 21.7 |
+| **Rules + pplx-decider (free)** | **0.80** | **12 / 13** | **92.3%** | **0.3% (22)** | **20.2** |
+| Rules + liquid/d1.3 | 0.75 | 12 / 13 | 92.3% | 0.4% (29) | 21.4 |
+| Rules + pplx-decider (free) | 0.85 | 11 / 13 | 84.6% | 0.3% (21) | 18.4 |
+| Rules only | 0.80 | 11 / 13 | 84.6% | 5.3% (422) | 48.6 |
+| Rules only | 0.75 | 11 / 13 | 84.6% | 8.0% (630) | 67.5 |
+| Rules + liquid/d1.3 | 0.80 | 10 / 13 | 76.9% | 0.3% (25) | 19.2 |
+| Rules + typesafe/jev-1.16 | 0.75 | 10 / 13 | 76.9% | 0.3% (24) | 19.5 |
+| Rules + typesafe/jev-1.16 | 0.85 | 9 / 13 | 69.2% | 0.3% (20) | 17.5 |
+| Rules + liquid/d1.3 | 0.85 | 9 / 13 | 69.2% | 0.3% (24) | 16.3 |
+| Rules + typesafe/jev-1.16 | 0.80 | 9 / 13 | 69.2% | 0.3% (24) | 18.5 |
+| Rules only | 0.85 | 9 / 13 | 69.2% | 3.0% (240) | 32.4 |
 
 ---
 
@@ -86,17 +86,17 @@ With a model, a lower threshold catches more duplicates for almost no extra nois
 
 | Threshold | Rules only: caught · false alarms · comments | Rules + pplx-decider: caught · false alarms · comments |
 |---|---|---|
-| 0.85 | 9/13 · 3.0% · 32.8 | 11/13 · 0.3% · 18.6 |
-| 0.80 | 11/13 · 5.3% · 49.1 | **12/13 · 0.3% · 20.5** |
-| 0.75 | 11/13 · 8.1% · 68.4 | 13/13 · 0.3% · 22.0 |
+| 0.85 | 9/13 · 3.0% · 32.4 | 11/13 · 0.3% · 18.4 |
+| 0.80 | 11/13 · 5.3% · 48.6 | **12/13 · 0.3% · 20.2** |
+| 0.75 | 11/13 · 8.0% · 67.5 | 13/13 · 0.3% · 21.7 |
 
 ```mermaid
 xychart-beta
     title "Comments per 1,000 PRs by threshold (line 1: rules only, line 2: rules + pplx-decider)"
     x-axis ["0.85", "0.80", "0.75"]
     y-axis "Comments per 1,000 PRs" 0 --> 75
-    line [32.8, 49.1, 68.4]
-    line [18.6, 20.5, 22.0]
+    line [32.4, 48.6, 67.5]
+    line [18.4, 20.2, 21.7]
 ```
 
 **Defaults chosen**
@@ -112,8 +112,8 @@ Rules only at 0.85 → rules + pplx-decider (free) at 0.80.
 | Repo | Caught | False alarms on look-alikes | Comments / 1,000 PRs |
 |---|---|---|---|
 | kubernetes/kubernetes | 1/2 → **2/2** | 28.4% (134/472) → **3.2% (15/472)** | 80.4 → **41.1** |
-| pytorch/pytorch | 3/5 → **4/5** | 56.3% (9/16) → **0% (0/16)** | 66.6 → **47.8** |
-| home-assistant/core | 2/3 → **3/3** | 1.3% (91/6,765) → **0.1% (4/6,765)** | 19.2 → **8.6** |
+| pytorch/pytorch | 3/5 → **4/5** | 69.2% (9/13) → **0% (0/13)** | 65.6 → **47.7** |
+| home-assistant/core | 2/3 → **3/3** | 1.4% (91/6,713) → **0.1% (4/6,713)** | 18.6 → **7.7** |
 | openclaw/openclaw | 1/1 → 1/1 | 1.7% (3/173) → **0.6% (1/173)** | 21.6 → 23.6 |
 | rust-lang/rust | no catchable pairs | 0.8% (2/245) → 0.8% (2/245) | 45.5 → **5.5** |
 | Homebrew/homebrew-core | no catchable pairs | 0.3% (1/286) → **0% (0/286)** | 1.5 → **1.3** |
@@ -126,8 +126,8 @@ xychart-beta
     title "Comments per 1,000 PRs per repo (bar: rules only 0.85, line: rules + pplx-decider 0.80)"
     x-axis ["kubernetes", "pytorch", "home-assistant", "openclaw", "rust", "Homebrew", "freefall"]
     y-axis "Comments per 1,000 PRs" 0 --> 85
-    bar [80.4, 66.6, 19.2, 21.6, 45.5, 1.5, 35.5]
-    line [41.1, 47.8, 8.6, 23.6, 5.5, 1.3, 52.6]
+    bar [80.4, 65.6, 18.6, 21.6, 45.5, 1.5, 35.5]
+    line [41.1, 47.7, 7.7, 23.6, 5.5, 1.3, 52.6]
 ```
 
 <details>
@@ -135,18 +135,6 @@ xychart-beta
 
 | Repo | Setup | Threshold | Caught | False alarms | Comments / 1,000 PRs | Unconfirmed flags |
 |---|---|---|---|---|---|---|
-| home-assistant/core | rules only | 0.85 | 2/3 | 1.3% (91/6765) | 19.2 | 219 |
-| home-assistant/core | rules only | 0.80 | 3/3 | 3.6% (245/6765) | 35.6 | 437 |
-| home-assistant/core | rules only | 0.75 | 3/3 | 6.3% (425/6765) | 56.0 | 695 |
-| home-assistant/core | pplx-decider | 0.85 | 3/3 | 0.0% (3/6765) | 7.4 | 65 |
-| home-assistant/core | pplx-decider | 0.80 | 3/3 | 0.1% (4/6765) | 8.6 | 77 |
-| home-assistant/core | pplx-decider | 0.75 | 3/3 | 0.1% (4/6765) | 9.1 | 82 |
-| home-assistant/core | liquid/d1.3 | 0.85 | 2/3 | 0.0% (3/6765) | 6.5 | 58 |
-| home-assistant/core | liquid/d1.3 | 0.80 | 3/3 | 0.1% (4/6765) | 7.5 | 67 |
-| home-assistant/core | liquid/d1.3 | 0.75 | 3/3 | 0.1% (4/6765) | 8.1 | 76 |
-| home-assistant/core | jev-1.16 | 0.85 | 2/3 | 0.0% (2/6765) | 6.6 | 59 |
-| home-assistant/core | jev-1.16 | 0.80 | 2/3 | 0.0% (3/6765) | 7.0 | 64 |
-| home-assistant/core | jev-1.16 | 0.75 | 2/3 | 0.0% (3/6765) | 7.3 | 66 |
 | Homebrew/homebrew-core | rules only | 0.85 | – | 0.3% (1/286) | 1.5 | 10 |
 | Homebrew/homebrew-core | rules only | 0.80 | – | 4.2% (12/286) | 7.7 | 48 |
 | Homebrew/homebrew-core | rules only | 0.75 | – | 5.2% (15/286) | 10.5 | 67 |
@@ -159,6 +147,18 @@ xychart-beta
 | Homebrew/homebrew-core | jev-1.16 | 0.85 | – | 0.0% (0/286) | 1.3 | 8 |
 | Homebrew/homebrew-core | jev-1.16 | 0.80 | – | 0.0% (0/286) | 1.3 | 8 |
 | Homebrew/homebrew-core | jev-1.16 | 0.75 | – | 0.0% (0/286) | 1.3 | 8 |
+| home-assistant/core | rules only | 0.85 | 2/3 | 1.4% (91/6713) | 18.6 | 214 |
+| home-assistant/core | rules only | 0.80 | 3/3 | 3.6% (244/6713) | 34.9 | 430 |
+| home-assistant/core | rules only | 0.75 | 3/3 | 6.2% (415/6713) | 54.1 | 678 |
+| home-assistant/core | pplx-decider | 0.85 | 3/3 | 0.0% (3/6713) | 6.6 | 58 |
+| home-assistant/core | pplx-decider | 0.80 | 3/3 | 0.1% (4/6713) | 7.7 | 69 |
+| home-assistant/core | pplx-decider | 0.75 | 3/3 | 0.1% (4/6713) | 8.2 | 74 |
+| home-assistant/core | liquid/d1.3 | 0.85 | 2/3 | 0.0% (3/6713) | 6.0 | 53 |
+| home-assistant/core | liquid/d1.3 | 0.80 | 3/3 | 0.1% (4/6713) | 6.8 | 61 |
+| home-assistant/core | liquid/d1.3 | 0.75 | 3/3 | 0.1% (4/6713) | 7.3 | 68 |
+| home-assistant/core | jev-1.16 | 0.85 | 2/3 | 0.0% (2/6713) | 6.0 | 53 |
+| home-assistant/core | jev-1.16 | 0.80 | 2/3 | 0.0% (3/6713) | 6.4 | 58 |
+| home-assistant/core | jev-1.16 | 0.75 | 2/3 | 0.0% (3/6713) | 6.6 | 60 |
 | kubernetes/kubernetes | rules only | 0.85 | 1/2 | 28.4% (134/472) | 80.4 | 250 |
 | kubernetes/kubernetes | rules only | 0.80 | 1/2 | 29.7% (140/472) | 103.6 | 321 |
 | kubernetes/kubernetes | rules only | 0.75 | 1/2 | 31.4% (148/472) | 124.6 | 382 |
@@ -183,18 +183,18 @@ xychart-beta
 | openclaw/openclaw | jev-1.16 | 0.85 | 1/1 | 0.6% (1/173) | 20.0 | 53 |
 | openclaw/openclaw | jev-1.16 | 0.80 | 1/1 | 0.6% (1/173) | 21.6 | 57 |
 | openclaw/openclaw | jev-1.16 | 0.75 | 1/1 | 0.6% (1/173) | 23.6 | 62 |
-| pytorch/pytorch | rules only | 0.85 | 3/5 | 56.3% (9/16) | 66.6 | 529 |
-| pytorch/pytorch | rules only | 0.80 | 4/5 | 62.5% (10/16) | 98.5 | 824 |
-| pytorch/pytorch | rules only | 0.75 | 4/5 | 68.8% (11/16) | 136.5 | 1214 |
-| pytorch/pytorch | pplx-decider | 0.85 | 3/5 | 0.0% (0/16) | 43.3 | 301 |
-| pytorch/pytorch | pplx-decider | 0.80 | 4/5 | 0.0% (0/16) | 47.8 | 335 |
-| pytorch/pytorch | pplx-decider | 0.75 | 5/5 | 0.0% (0/16) | 51.0 | 357 |
-| pytorch/pytorch | liquid/d1.3 | 0.85 | 2/5 | 0.0% (0/16) | 37.4 | 259 |
-| pytorch/pytorch | liquid/d1.3 | 0.80 | 2/5 | 0.0% (0/16) | 45.2 | 310 |
-| pytorch/pytorch | liquid/d1.3 | 0.75 | 4/5 | 0.0% (0/16) | 50.0 | 344 |
-| pytorch/pytorch | jev-1.16 | 0.85 | 2/5 | 0.0% (0/16) | 41.5 | 285 |
-| pytorch/pytorch | jev-1.16 | 0.80 | 2/5 | 0.0% (0/16) | 44.0 | 306 |
-| pytorch/pytorch | jev-1.16 | 0.75 | 3/5 | 0.0% (0/16) | 47.0 | 329 |
+| pytorch/pytorch | rules only | 0.85 | 3/5 | 69.2% (9/13) | 65.6 | 521 |
+| pytorch/pytorch | rules only | 0.80 | 4/5 | 76.9% (10/13) | 97.3 | 813 |
+| pytorch/pytorch | rules only | 0.75 | 4/5 | 76.9% (10/13) | 135.2 | 1197 |
+| pytorch/pytorch | pplx-decider | 0.85 | 3/5 | 0.0% (0/13) | 43.2 | 300 |
+| pytorch/pytorch | pplx-decider | 0.80 | 4/5 | 0.0% (0/13) | 47.7 | 334 |
+| pytorch/pytorch | pplx-decider | 0.75 | 5/5 | 0.0% (0/13) | 50.8 | 356 |
+| pytorch/pytorch | liquid/d1.3 | 0.85 | 2/5 | 0.0% (0/13) | 37.2 | 258 |
+| pytorch/pytorch | liquid/d1.3 | 0.80 | 2/5 | 0.0% (0/13) | 45.0 | 309 |
+| pytorch/pytorch | liquid/d1.3 | 0.75 | 4/5 | 0.0% (0/13) | 49.8 | 343 |
+| pytorch/pytorch | jev-1.16 | 0.85 | 2/5 | 0.0% (0/13) | 41.4 | 284 |
+| pytorch/pytorch | jev-1.16 | 0.80 | 2/5 | 0.0% (0/13) | 43.8 | 305 |
+| pytorch/pytorch | jev-1.16 | 0.75 | 3/5 | 0.0% (0/13) | 46.8 | 328 |
 | rust-lang/rust | rules only | 0.85 | – | 0.8% (2/245) | 45.5 | 117 |
 | rust-lang/rust | rules only | 0.80 | – | 3.3% (8/245) | 51.1 | 133 |
 | rust-lang/rust | rules only | 0.75 | – | 11.0% (27/245) | 70.6 | 183 |
@@ -231,11 +231,11 @@ xychart-beta
 
 | Setup (threshold, issue shortlist) | Duplicates caught | False alarms on look-alikes | Comments per 1,000 issues |
 |---|---|---|---|
-| Rules only (0.85) | 9 / 42 (21.4%) | 8.3% (165 / 1,994) | 60.5 |
-| Rules only (0.80) | 11 / 42 (26.2%) | 20.1% (401 / 1,994) | 80.7 |
-| Rules + pplx-decider (0.80, shortlist 0.45) | 6 / 42 (14.3%) | 0.1% (1 / 1,994) | 24.7 |
-| Rules + pplx-decider (0.80, shortlist 0.30) | 12 / 42 (28.6%) | 0.0% (1 / 2,131) | 30.4 |
-| **Rules + pplx-decider (0.80, shortlist 0.20)** | **15 / 42 (35.7%)** | **0.1% (2 / 2,233)** | **34.4** |
+| Rules only (0.85) | 9 / 42 (21.4%) | 8.4% (164 / 1,951) | 48.0 |
+| Rules only (0.80) | 11 / 42 (26.2%) | 20.5% (400 / 1,951) | 67.7 |
+| Rules + pplx-decider (0.80, shortlist 0.45) | 6 / 42 (14.3%) | 0.1% (1 / 1,951) | 22.0 |
+| Rules + pplx-decider (0.80, shortlist 0.30) | 12 / 42 (28.6%) | 0.0% (1 / 2,081) | 27.7 |
+| **Rules + pplx-decider (0.80, shortlist 0.20)** | **15 / 42 (35.7%)** | **0.1% (2 / 2,183)** | **31.7** |
 
 The action now ships with these defaults: with a model, issue pairs are shortlisted from a rules score of 0.20 (`issue-shortlist-threshold`), and PRs stay at 0.45.
 
@@ -249,7 +249,7 @@ The action now ships with these defaults: with a model, issue pairs are shortlis
 
 | Repo | Issues replayed | Caught | False alarms on look-alikes | Comments / 1,000 issues |
 |---|---|---|---|---|
-| home-assistant/core | 2,649 | 0/12 → **4/12** | 8.6% → **0.1%** | 97.0 → **60.0** |
+| home-assistant/core | 2,649 | 0/12 → **4/12** | 8.8% → **0.1%** | 64.2 → **52.9** |
 | pytorch/pytorch³ | 1,862 | 9/23 → 8/23 | no look-alikes | 64.4 → **15.6** |
 | openclaw/openclaw | 946 | 0/2 → **2/2** | 0% → 0% | 32.8 → 34.9 |
 | rust-lang/rust | 828 | 0/4 → **1/4** | 0% → 0% | 10.9 → 13.3 |
@@ -270,31 +270,31 @@ The action now ships with these defaults: with a model, issue pairs are shortlis
 
 Installable duplicate detectors are built on one of two methods: **embeddings**, which compare the meaning of titles and descriptions above a similarity threshold (the AI duplicate-detector actions, vector-database bots, and broadly GitHub's own similar-issue suggestions), or **fuzzy title matching** (simple bots). None of them publishes accuracy numbers. So we ran both methods on exactly the same replay, answer key and look-alike pairs as above. Embeddings came from `openai/text-embedding-3-small` (title plus the first 2,000 characters of the description, at a cost of $0.32). Each method lists up to 3 matches above its threshold.
 
-**Pull requests** (29,776 PRs, 13 catchable duplicates, 7,957 look-alike pairs)
+**Pull requests** (29,776 PRs, 13 catchable duplicates, 7,902 look-alike pairs)
 
 | Method | Caught | False alarms on look-alikes | Comments per 1,000 PRs |
 |---|---|---|---|
-| **Dupe Radar** (rules + free decision model) | **12 / 13** | **0.3%** | **20.5** |
-| Embeddings, threshold 0.95 (same noise as Dupe Radar) | 2 / 13 | 4.8% | 17.8 |
-| Embeddings, threshold 0.85 (a common default) | 8 / 13 | 26.5% | 100.1 |
-| Embeddings, threshold 0.70 (as many catches as Dupe Radar) | 12 / 13 | 47.1% | 475.3 |
+| **Dupe Radar** (rules + free decision model) | **12 / 13** | **0.3%** | **20.2** |
+| Embeddings, threshold 0.95 (same noise as Dupe Radar) | 2 / 13 | 4.9% | 17.8 |
+| Embeddings, threshold 0.85 (a common default) | 8 / 13 | 26.6% | 100.1 |
+| Embeddings, threshold 0.70 (as many catches as Dupe Radar) | 12 / 13 | 47.4% | 475.3 |
 | Fuzzy title match, threshold 0.95 | 3 / 13 | 4.0% | 15.4 |
-| Fuzzy title match, threshold 0.70 | 6 / 13 | 32.9% | 140.0 |
+| Fuzzy title match, threshold 0.70 | 6 / 13 | 33.1% | 140.0 |
 
 To catch as many duplicate PRs as Dupe Radar, embeddings must comment on almost half of all PRs (475 per 1,000), and about half of their flags on look-alikes are wrong. Embeddings can't see that two PRs close the same issue or change the same files, which is what gives duplicate PRs away.
 
-**Issues** (6,997 issues, 42 catchable duplicates, 2,233 look-alike pairs)
+**Issues** (6,997 issues, 42 catchable duplicates, 2,183 look-alike pairs)
 
 | Method | Caught | False alarms on look-alikes | Comments per 1,000 issues |
 |---|---|---|---|
-| **Dupe Radar** (rules + free decision model) | **15 / 42** | **0.1%** | **34.4** |
-| Embeddings, threshold 0.95 | 8 / 42 | 1.8% | 45.3 |
-| Embeddings, threshold 0.80 (about as many catches as Dupe Radar) | 17 / 42 | 18.0% | 161.1 |
-| Embeddings, threshold 0.70 | 31 / 42 | 22.2% | 445.3 |
+| **Dupe Radar** (rules + free decision model) | **15 / 42** | **0.1%** | **31.7** |
+| Embeddings, threshold 0.95 | 8 / 42 | 1.9% | 45.3 |
+| Embeddings, threshold 0.80 (about as many catches as Dupe Radar) | 17 / 42 | 18.5% | 161.1 |
+| Embeddings, threshold 0.70 | 31 / 42 | 22.5% | 445.3 |
 | Fuzzy title match, threshold 0.95 | 6 / 42 | 0.1% | 32.0 |
-| Fuzzy title match, threshold 0.80 | 9 / 42 | 10.7% | 88.0 |
+| Fuzzy title match, threshold 0.80 | 9 / 42 | 10.9% | 88.0 |
 
-On issues, embeddings can find more duplicates, but only by flooding the tracker. At threshold 0.70 they catch 31 of 42 while commenting on 45% of all new issues, with 22% false alarms on look-alikes. At Dupe Radar's catch level, they make about 5× more comments and about 200× more false alarms on look-alikes (18.0% against 0.09%).
+On issues, embeddings can find more duplicates, but only by flooding the tracker. At threshold 0.70 they catch 31 of 42 while commenting on 45% of all new issues, with 22% false alarms on look-alikes. At Dupe Radar's catch level, they make about 5× more comments and about 200× more false alarms on look-alikes (18.5% against 0.09%).
 
 **Caveats**
 - The look-alike pairs come from Dupe Radar's own rules shortlist, so they are the pairs that look most alike *to Dupe Radar*. "Comments per 1,000" doesn't depend on that choice, and it tells the same story.
@@ -305,11 +305,27 @@ On issues, embeddings can find more duplicates, but only by flooding the tracker
 
 | Issue shortlist | Caught | False alarms on look-alikes | Comments / 1,000 issues | Model calls / issue |
 |---|---|---|---|---|
-| Rules only (shipped) | 15 / 42 (35.7%) | 0.1% | 34.4 | 2.4 |
-| Rules + embeddings ≥ 0.80 | 17 / 42 (40.5%) | 0.1% | 36.0 | 2.5 |
-| Rules + embeddings ≥ 0.65 | 18 / 42 (42.9%) | 0.1% | 40.4 | 3.9 |
+| Rules only (shipped) | 15 / 42 (35.7%) | 0.1% | 31.7 | 2.3 |
+| Rules + embeddings ≥ 0.80 | 17 / 42 (40.5%) | 0.1% | 33.3 | 2.4 |
 
-The gain is real but small, and the noise stays as low. Most remaining misses are now pairs the model did judge: 13 got "overlaps" (8 of them the pytorch umbrella issue), and 5 got "duplicate" below the 0.80 threshold. Only about 6 were never shortlisted. The shortlist is no longer the main limit; the model's verdict is. Embeddings would also add a second key and roughly 1¢ per run to embed the open issues, so they are not in v1. Reproduce with `npx tsx scripts/hybrid.ts` (results in [`backtest-results/HYBRID.md`](../backtest-results/HYBRID.md)).
+The gain is real but small, and the noise stays as low. Most remaining misses are now pairs the model did judge: 13 got "overlaps" (8 of them the pytorch umbrella issue), and 5 got "duplicate" below the 0.80 threshold. Only about 6 were never shortlisted. The shortlist is no longer the main limit; the model's verdict is. Embeddings would also add a second key and roughly 1¢ per run to embed the open issues, so they are not in v1. Reproduce with `npx tsx scripts/hybrid.ts --grid` (results in [`backtest-results/ISSUE-TUNING.md`](../backtest-results/ISSUE-TUNING.md)).
+
+**Issue threshold tuning.** Since the model's verdict is now the main limit, we also tried acting on more of its answers (rules shortlist, from cached verdicts):
+
+| Issues: act when the model says | Caught | False alarms on look-alikes | Comments / 1,000 issues |
+|---|---|---|---|
+| "duplicate" ≥ 0.80 (default) | 15 / 42 (35.7%) | 0.1% | 31.7 |
+| "duplicate" ≥ 0.65 | 17 / 42 (40.5%) | 0.1% | 39.9 |
+| "duplicate" ≥ 0.60 | 19 / 42 (45.2%) | 0.1% | 43.2 |
+| "duplicate" ≥ 0.50 | 21 / 42 (50.0%) | 0.1% | 47.2 |
+| "duplicate" ≥ 0.80, or "overlaps" ≥ 0.95 | 16 / 42 | 1.5% | 42.7 |
+| "duplicate" ≥ 0.80, or "overlaps" ≥ 0.85 | 22 / 42 | 9.0% | 145.3 |
+
+- **Acting on "overlaps" brings the noise back**, even at 95% confidence, so Dupe Radar never does.
+- **A lower "duplicate" bar** keeps false alarms on look-alikes at 0.1% but adds comments. In a hand check of 25 random extra flags (model said "duplicate" at 50–80%), about 10–12 looked like real duplicates, about 9 were ambiguous (mostly OpenClaw's templated "Update failure" reports from different platforms), and 3–4 were wrong. So roughly half of the extra comments are right.
+- That is a choice for each repo, so it is a setting: `issue-threshold` (default: the same as `threshold`, 0.80 with a model). Repos that want more coverage on issues can set `issue-threshold: '0.60'`.
+
+All results in this report skip bot-authored items. A fix on 2026-12-20 made that work for logins GitHub reports without the `[bot]` suffix (such as `github-actions`); the numbers above include it.
 
 Reproduce with `npx tsx scripts/baseline.ts` (add `--estimate` first to see the cost). Full table: [`backtest-results/BASELINES.md`](../backtest-results/BASELINES.md).
 
@@ -321,9 +337,9 @@ We tested only models from OpenRouter's **Decisions** category, which answer one
 
 | Model | Caught | False alarms | Comments / 1,000 PRs | Price | Benchmark spend |
 |---|---|---|---|---|---|
-| **perplexity/pplx-decider-v1.3:free** | **12 / 13** | **0.3% (22)** | 20.5 | **free** | $0 |
-| liquid/d1.3 | 10 / 13 | 0.3% (25) | 19.4 | paid | ≈ $0.68 |
-| typesafe/jev-1.16 | 9 / 13 | 0.3% (24) | 18.7 | paid | ≈ $0.71 |
+| **perplexity/pplx-decider-v1.3:free** | **12 / 13** | **0.3% (22)** | 20.2 | **free** | $0 |
+| liquid/d1.3 | 10 / 13 | 0.3% (25) | 19.2 | paid | ≈ $0.68 |
+| typesafe/jev-1.16 | 9 / 13 | 0.3% (24) | 18.5 | paid | ≈ $0.71 |
 
 All three cut false alarms by the same amount. The free pplx-decider is the only one that also catches more duplicates, because it scores reworded duplicates higher. `langchain/raven-1:free` was dropped because it rejects the structured state format.
 
@@ -358,7 +374,7 @@ Two more human-labelled pairs (one in pytorch, one in openclaw) were left out of
 
 ## Caveats
 
-- **The catch rate rests on just 13 catchable pairs.** Read 92% as "most of them", not as a precise figure. The false-alarm and noise numbers are much firmer: they rest on 7,957 look-alike pairs and 29,776 PRs.
+- **The catch rate rests on just 13 catchable pairs.** Read 92% as "most of them", not as a precise figure. The false-alarm and noise numbers are much firmer: they rest on 7,902 look-alike pairs and 29,776 PRs.
 - **Look-alikes are a proxy for non-duplicates.** Two merged PRs can still overlap, so the real false-alarm rate may be a little lower than measured.
 - **Unconfirmed flags are unlabeled, not wrong.** Many repos never label duplicates. In freefall, a hand check found most of the extra flags were real duplicates.
 - **Rust and Homebrew had no catchable pairs,** so they contribute noise numbers only.
