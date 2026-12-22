@@ -34,7 +34,7 @@ jobs:
     timeout-minutes: 20
     steps:
       # Cache the model so it is downloaded once, not on every run.
-      - uses: actions/cache@v4
+      - uses: actions/cache@v6
         with:
           path: ~/.ollama/models
           key: ollama-${{ env.MODEL }}
