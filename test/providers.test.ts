@@ -142,6 +142,14 @@ describe('providers', () => {
     await expect(j.judge(pair().candidate)).rejects.toMatchObject({ fatal: false });
     expect(busy.calls).toHaveLength(2); // retried once
   });
+
+  it('a content-moderation 403 is about one pair, not the setup: not fatal', async () => {
+    const flagged = fakeFetch('{"error":{"code":403,"message":"Your chosen model requires moderation and your input was flagged"}}', 403);
+    const j = createJudge(cfg({ provider: 'openrouter-decisions', model: 'm', apiKey: 'k' }), flagged.f)!;
+    await expect(j.judge(pair().candidate)).rejects.toMatchObject({ fatal: false });
+    const denied = createJudge(cfg({ provider: 'openrouter-decisions', model: 'm', apiKey: 'k' }), fakeFetch('{"error":"Key disabled"}', 403).f)!;
+    await expect(denied.judge(pair().candidate)).rejects.toMatchObject({ fatal: true });
+  });
 });
 
 describe('decide', () => {

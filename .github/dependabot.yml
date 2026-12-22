@@ -1,3 +1,5 @@
+# npm update PRs fail CI's "dist/ is up to date" check, because Dependabot doesn't rebuild the bundle.
+# Check out the PR branch, run `npm ci && npm run build`, and commit dist/ before merging.
 version: 2
 updates:
   - package-ecosystem: npm

@@ -102,12 +102,22 @@ describe('GitHubRepo comments', () => {
   it('re-creates the comment if it was deleted between reading and updating', async () => {
     const f = fakeOctokit({ comments: [bot(1, `${MARKER}\nold`)] });
     const gh = new GitHubRepo(f.octokit, REPO);
-    const orig = f.octokit.rest.issues.updateComment;
+    // Someone deletes our comment after we listed it: updating it then returns 404.
     (f.octokit.rest.issues as { updateComment: unknown }).updateComment = async () => {
+      await f.octokit.rest.issues.deleteComment({ comment_id: 1 } as never);
       throw Object.assign(new Error('Not Found'), { status: 404 });
     };
     expect(await gh.upsertComment(5, `${MARKER}\nnew`)).toBe('created');
-    (f.octokit.rest.issues as { updateComment: unknown }).updateComment = orig;
+    expect(f.comments().map((c) => c.body)).toEqual([`${MARKER}\nnew`]);
+  });
+
+  it('a transient failure looking up the token owner is not mistaken for "not a PAT"', async () => {
+    const f = fakeOctokit({ comments: [] });
+    (f.octokit.rest.users as { getAuthenticated: unknown }).getAuthenticated = async () => {
+      throw Object.assign(new Error('Server Error'), { status: 502 });
+    };
+    const gh = new GitHubRepo(f.octokit, REPO);
+    await expect(gh.findOwnComment(5)).rejects.toThrow(/Server Error/);
   });
 });
 

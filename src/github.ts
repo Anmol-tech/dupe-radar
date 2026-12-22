@@ -1,6 +1,6 @@
 import type { getOctokit } from '@actions/github';
 import { MARKER } from './comment.js';
-import { isNotFound, isTransient } from './errors.js';
+import { isNotFound, isServerTimeout } from './errors.js';
 import { extractRefs } from './rules/links.js';
 import type { Item, RepoRef } from './types.js';
 
@@ -114,7 +114,7 @@ export class GitHubRepo implements RepoApi {
         });
       } catch (e) {
         // Big pages of PRs with their files can time out on GitHub's side: retry with smaller pages.
-        if (isTransient(e) && pageSize > MIN_PAGE) {
+        if (isServerTimeout(e) && pageSize > MIN_PAGE) {
           pageSize = Math.max(MIN_PAGE, Math.ceil(pageSize / 2));
           this.log.info(`GitHub query failed (${(e as Error).message.slice(0, 120)}); retrying with ${pageSize} per page.`);
           continue;
@@ -147,7 +147,12 @@ export class GitHubRepo implements RepoApi {
   private login(): Promise<string | null> {
     this.me ??= this.octokit.rest.users.getAuthenticated().then(
       (r) => r.data.login.toLowerCase(),
-      () => null,
+      (e: unknown) => {
+        const status = (e as { status?: number }).status;
+        if (status === 401 || status === 403 || status === 404) return null; // GITHUB_TOKEN / App token: no user
+        this.me = undefined; // a temporary failure: ask again next time rather than guess
+        throw e;
+      },
     );
     return this.me;
   }

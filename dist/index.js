@@ -26310,13 +26310,23 @@ function isTransient(e) {
   }
   return /ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed|network|timed? ?out|timeout|Something went wrong while executing your query/i.test(msg);
 }
+function isServerTimeout(e) {
+  const status = statusOf(e);
+  if (status !== void 0) return status >= 500;
+  return /Something went wrong while executing your query|timed? ?out|timeout/i.test(messageOf(e));
+}
 function isPermissionError(e) {
-  const msg = messageOf(e);
-  if (/Resource not accessible by (integration|personal access token)/i.test(msg)) return true;
-  return statusOf(e) === 403 && !/rate limit/i.test(msg);
+  return /Resource not accessible by (integration|personal access token)/i.test(messageOf(e));
 }
 function isNotFound(e) {
   return statusOf(e) === 404 || /Could not resolve to (a|an) (Issue|PullRequest|Repository)/i.test(messageOf(e));
+}
+function rewrap(from, message) {
+  const err = new Error(message);
+  const status = statusOf(from);
+  if (status !== void 0) err.status = status;
+  if (from?.fatal) err.fatal = true;
+  return err;
 }
 var WRITE_PERMISSION_HINT = "Give the workflow `permissions: { issues: write, pull-requests: write }` (see the README quick start). On `pull_request` runs from forks GitHub only grants a read-only token; Dupe Radar leaves those to the scheduled sweep.";
 
@@ -26751,7 +26761,7 @@ var GitHubRepo = class {
           after
         });
       } catch (e) {
-        if (isTransient(e) && pageSize > MIN_PAGE) {
+        if (isServerTimeout(e) && pageSize > MIN_PAGE) {
           pageSize = Math.max(MIN_PAGE, Math.ceil(pageSize / 2));
           this.log.info(`GitHub query failed (${e.message.slice(0, 120)}); retrying with ${pageSize} per page.`);
           continue;
@@ -26782,7 +26792,12 @@ var GitHubRepo = class {
   login() {
     this.me ??= this.octokit.rest.users.getAuthenticated().then(
       (r) => r.data.login.toLowerCase(),
-      () => null
+      (e) => {
+        const status = e.status;
+        if (status === 401 || status === 403 || status === 404) return null;
+        this.me = void 0;
+        throw e;
+      }
     );
     return this.me;
   }
@@ -26888,7 +26903,8 @@ async function postJson(url, headers, body, opts) {
       await new Promise((r) => setTimeout(r, wait));
       continue;
     }
-    const fatal = res.status === 401 || res.status === 403 || res.status === 404;
+    const moderated = res.status === 403 && /moderat|flagged/i.test(detail);
+    const fatal = !moderated && (res.status === 401 || res.status === 403 || res.status === 404);
     throw new ProviderError(`${opts.provider}: HTTP ${res.status} ${detail}`, fatal);
   }
 }
@@ -27559,11 +27575,12 @@ async function judgeOne(ctx, detector, target) {
   }
 }
 async function checkOne(ctx, kind, number) {
-  const [target, pool] = await Promise.all([ctx.api.fetchItem(kind, number), loadPool(ctx, kind)]);
+  const target = await ctx.api.fetchItem(kind, number);
   if (!target) {
     ctx.io.info(`#${number} no longer exists (deleted or transferred); nothing to do.`);
     return [];
   }
+  const pool = await loadPool(ctx, kind);
   if (!pool.some((p) => p.number === target.number)) pool.push(target);
   const matches = await judgeOne(ctx, new Detector(pool, ctx.config), target);
   await act(ctx, target, matches);
@@ -27641,17 +27658,20 @@ async function scanBacklog(ctx) {
 }
 async function eachItem(ctx, items, fn) {
   const all = [];
-  const failed = [];
+  const retry2 = [];
   for (const it of items) {
     try {
       all.push(...await fn(it));
     } catch (e) {
       if (isPermissionError(e) || e.fatal) throw e;
-      failed.push(e.message);
-      ctx.io.warning(`${e.message}`);
+      const msg = e.message;
+      if (isTransient(e)) retry2.push(msg);
+      ctx.io.warning(isTransient(e) ? msg : `${msg} (skipped; it would fail again)`);
     }
   }
-  if (failed.length) throw new Error(`${failed.length} of ${items.length} item(s) could not be checked; the next run will retry. First error: ${failed[0]}`);
+  if (retry2.length) {
+    throw new Error(`${retry2.length} of ${items.length} item(s) hit a temporary error; the next run will retry them. First error: ${retry2[0]}`);
+  }
   return all;
 }
 async function act(ctx, target, matches) {
@@ -27669,12 +27689,8 @@ async function act(ctx, target, matches) {
       io.info(`#${target.number}: labelled "${config.label}".`);
     }
   } catch (e) {
-    if (isPermissionError(e)) {
-      const err = new Error(`Could not comment on or label #${target.number}: ${e.message}. ${WRITE_PERMISSION_HINT}`);
-      err.status = 403;
-      throw err;
-    }
-    throw new Error(`#${target.number}: ${e.message}`);
+    if (isPermissionError(e)) throw rewrap(e, `Could not comment on or label #${target.number}: ${e.message}. ${WRITE_PERMISSION_HINT}`);
+    throw rewrap(e, `#${target.number}: ${e.message}`);
   }
 }
 
@@ -27718,9 +27734,7 @@ async function main() {
 }
 main().catch((err) => {
   const msg = err instanceof Error ? err.message : String(err);
-  if (isPermissionError(err)) setFailed(msg);
-  else if (isTransient(err)) setFailed(`GitHub or the network had a temporary problem after retries: ${msg}. Re-run the job to try again.`);
-  else setFailed(msg);
+  setFailed(!isPermissionError(err) && isTransient(err) ? `GitHub or the network had a temporary problem after retries: ${msg}. Re-run the job to try again.` : msg);
 });
 /*! Bundled license information:
 

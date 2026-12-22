@@ -20,15 +20,32 @@ export function isTransient(e: unknown): boolean {
   return /ECONNRESET|ETIMEDOUT|ECONNREFUSED|ENOTFOUND|EAI_AGAIN|socket hang up|fetch failed|network|timed? ?out|timeout|Something went wrong while executing your query/i.test(msg);
 }
 
-/** The workflow token may not do this (missing `permissions:` in the workflow, or a read-only token). */
+/** GitHub failed on its side (5xx) or the query timed out: a smaller request may succeed. Not rate limits. */
+export function isServerTimeout(e: unknown): boolean {
+  const status = statusOf(e);
+  if (status !== undefined) return status >= 500;
+  return /Something went wrong while executing your query|timed? ?out|timeout/i.test(messageOf(e));
+}
+
+/**
+ * The workflow token lacks a permission (missing `permissions:` in the workflow, or a read-only token).
+ * That affects every item alike. Other 403s (a locked conversation, say) are about one item only.
+ */
 export function isPermissionError(e: unknown): boolean {
-  const msg = messageOf(e);
-  if (/Resource not accessible by (integration|personal access token)/i.test(msg)) return true;
-  return statusOf(e) === 403 && !/rate limit/i.test(msg);
+  return /Resource not accessible by (integration|personal access token)/i.test(messageOf(e));
 }
 
 export function isNotFound(e: unknown): boolean {
   return statusOf(e) === 404 || /Could not resolve to (a|an) (Issue|PullRequest|Repository)/i.test(messageOf(e));
+}
+
+/** Copy the HTTP status of `from` onto a new error with a clearer message, so classification still works. */
+export function rewrap(from: unknown, message: string): Error {
+  const err = new Error(message);
+  const status = statusOf(from);
+  if (status !== undefined) (err as { status?: number }).status = status;
+  if ((from as { fatal?: boolean } | null)?.fatal) (err as { fatal?: boolean }).fatal = true;
+  return err;
 }
 
 export const WRITE_PERMISSION_HINT =

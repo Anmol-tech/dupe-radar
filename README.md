@@ -255,7 +255,7 @@ npm run scan -- owner/repo [pr|issue] [maxItems]   # read-only local scan, uses 
 npm run backtest -- --repo owner/repo [--provider openrouter-decisions --model perplexity/pplx-decider-v1.3:free]
 ```
 
-`dist/` is committed because GitHub runs it directly. CI fails if it's out of date.
+`dist/` is committed because GitHub runs it directly. CI fails if it's out of date, so Dependabot's npm PRs need `npm run build` and a commit before merging. CI also runs the built action on this repo in dry-run mode.
 
 ## License
 

@@ -315,8 +315,17 @@ describe('runAction: scheduled sweep of fork PRs', () => {
   it('one failing PR does not stop the others, and the run still fails so the window is retried', async () => {
     const api = new FakeRepo([pr(1, 600, false), pr(2, 10), pr(3, 5)]);
     api.failComment = (n) => (n === 2 ? Object.assign(new Error('Server Error'), { status: 502 }) : undefined);
-    await expect(runAction(deps(api, { eventName: 'schedule' }).d)).rejects.toThrow(/1 of 2 item\(s\) could not be checked/);
+    await expect(runAction(deps(api, { eventName: 'schedule' }).d)).rejects.toThrow(/1 of 2 item\(s\) hit a temporary error/);
     expect([...api.comments.keys()]).toEqual([3]);
+  });
+
+  it('a PR that would always fail is skipped with a warning, so it can never stall later sweeps', async () => {
+    const api = new FakeRepo([pr(1, 600, false), pr(2, 10), pr(3, 5)]);
+    api.failComment = (n) => (n === 2 ? Object.assign(new Error('Unable to create comment because issue is locked.'), { status: 403 }) : undefined);
+    const t = deps(api, { eventName: 'schedule' });
+    await expect(runAction(t.d)).resolves.toBeDefined();
+    expect([...api.comments.keys()]).toEqual([3]);
+    expect(t.lines.join('\n')).toMatch(/WARN #2: Unable to create comment because issue is locked\. \(skipped; it would fail again\)/);
   });
 
   it('a permission error stops the sweep at once', async () => {
@@ -351,7 +360,7 @@ describe('runAction: backlog scan', () => {
     const api = new FakeRepo([...dupIssues(), ...dupIssues().map((i) => ({ ...i, kind: 'pr' as const, number: i.number + 10 }))]);
     api.failComment = (n) => (n === 12 ? Object.assign(new Error('Server Error'), { status: 502 }) : undefined);
     const t = deps(api, { eventName: 'workflow_dispatch' }, { 'backlog-comment': 'true' });
-    await expect(runAction(t.d)).rejects.toThrow(/1 of 2 item\(s\) could not be checked/);
+    await expect(runAction(t.d)).rejects.toThrow(/1 of 2 item\(s\) hit a temporary error/);
     expect(t.lines.join('\n')).toMatch(/SUMMARY 2 likely duplicate pair/);
     expect([...api.comments.keys()]).toEqual([2]);
   });

@@ -58,7 +58,10 @@ export async function postJson(
       await new Promise((r) => setTimeout(r, wait));
       continue;
     }
-    const fatal = res.status === 401 || res.status === 403 || res.status === 404;
+    // 401/403/404 mean a bad key or model: fail the run so it gets fixed. A 403 for content moderation
+    // ("flagged" input) is about this one pair only, so it falls back to the rules like any other failure.
+    const moderated = res.status === 403 && /moderat|flagged/i.test(detail);
+    const fatal = !moderated && (res.status === 401 || res.status === 403 || res.status === 404);
     throw new ProviderError(`${opts.provider}: HTTP ${res.status} ${detail}`, fatal);
   }
 }

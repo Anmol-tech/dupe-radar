@@ -1,7 +1,7 @@
 import { renderComment } from './comment.js';
 import { type Config, parseConfig } from './config.js';
 import { Budget, decide } from './decide.js';
-import { WRITE_PERMISSION_HINT, isPermissionError } from './errors.js';
+import { WRITE_PERMISSION_HINT, isPermissionError, isTransient, rewrap } from './errors.js';
 import type { RepoApi } from './github.js';
 import type { Judge } from './providers/types.js';
 import { Detector, isSkippedAuthor } from './rules/detector.js';
@@ -161,11 +161,12 @@ async function judgeOne(ctx: Ctx, detector: Detector, target: Item): Promise<Mat
 }
 
 async function checkOne(ctx: Ctx, kind: Item['kind'], number: number): Promise<Match[]> {
-  const [target, pool] = await Promise.all([ctx.api.fetchItem(kind, number), loadPool(ctx, kind)]);
+  const target = await ctx.api.fetchItem(kind, number);
   if (!target) {
     ctx.io.info(`#${number} no longer exists (deleted or transferred); nothing to do.`);
     return [];
   }
+  const pool = await loadPool(ctx, kind);
   if (!pool.some((p) => p.number === target.number)) pool.push(target);
   const matches = await judgeOne(ctx, new Detector(pool, ctx.config), target);
   await act(ctx, target, matches);
@@ -251,23 +252,30 @@ async function scanBacklog(ctx: Ctx): Promise<Match[]> {
 }
 
 /**
- * Run `fn` for each item; one item's failure doesn't stop the others. Permission errors stop at once
- * (every item would hit them). Other failures are reported together at the end, so the run fails and,
- * for the sweep, the next one covers the same window again.
+ * Run `fn` for each item, so one item's failure doesn't stop the others:
+ * - Problems that hit every item alike (the token lacks a permission, the model key or name is wrong)
+ *   stop at once.
+ * - Temporary failures (GitHub or network trouble) are retried by failing the run at the end, so the
+ *   next sweep covers the same window again.
+ * - Anything else is about that one item and would fail again (a locked conversation, a model that
+ *   refuses to read it): it is reported as a warning and the run goes on, so it can never stall later sweeps.
  */
 async function eachItem<T>(ctx: Ctx, items: T[], fn: (item: T) => Promise<Match[]>): Promise<Match[]> {
   const all: Match[] = [];
-  const failed: string[] = [];
+  const retry: string[] = [];
   for (const it of items) {
     try {
       all.push(...(await fn(it)));
     } catch (e) {
       if (isPermissionError(e) || (e as { fatal?: boolean }).fatal) throw e;
-      failed.push((e as Error).message);
-      ctx.io.warning(`${(e as Error).message}`);
+      const msg = (e as Error).message;
+      if (isTransient(e)) retry.push(msg);
+      ctx.io.warning(isTransient(e) ? msg : `${msg} (skipped; it would fail again)`);
     }
   }
-  if (failed.length) throw new Error(`${failed.length} of ${items.length} item(s) could not be checked; the next run will retry. First error: ${failed[0]}`);
+  if (retry.length) {
+    throw new Error(`${retry.length} of ${items.length} item(s) hit a temporary error; the next run will retry them. First error: ${retry[0]}`);
+  }
   return all;
 }
 
@@ -286,11 +294,7 @@ async function act(ctx: Ctx, target: Item, matches: Match[]): Promise<void> {
       io.info(`#${target.number}: labelled "${config.label}".`);
     }
   } catch (e) {
-    if (isPermissionError(e)) {
-      const err = new Error(`Could not comment on or label #${target.number}: ${(e as Error).message}. ${WRITE_PERMISSION_HINT}`);
-      (err as { status?: number }).status = 403;
-      throw err;
-    }
-    throw new Error(`#${target.number}: ${(e as Error).message}`);
+    if (isPermissionError(e)) throw rewrap(e, `Could not comment on or label #${target.number}: ${(e as Error).message}. ${WRITE_PERMISSION_HINT}`);
+    throw rewrap(e, `#${target.number}: ${(e as Error).message}`);
   }
 }

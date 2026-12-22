@@ -55,7 +55,6 @@ async function main(): Promise<void> {
 
 main().catch((err: unknown) => {
   const msg = err instanceof Error ? err.message : String(err);
-  if (isPermissionError(err)) core.setFailed(msg);
-  else if (isTransient(err)) core.setFailed(`GitHub or the network had a temporary problem after retries: ${msg}. Re-run the job to try again.`);
-  else core.setFailed(msg);
+  // Permission errors already carry the fix; temporary ones get a hint that a re-run may succeed.
+  core.setFailed(!isPermissionError(err) && isTransient(err) ? `GitHub or the network had a temporary problem after retries: ${msg}. Re-run the job to try again.` : msg);
 });
