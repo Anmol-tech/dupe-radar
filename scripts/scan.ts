@@ -6,7 +6,7 @@
 import { execSync } from 'node:child_process';
 import { getOctokit } from '@actions/github';
 import { defaultConfig } from '../src/config.js';
-import { fetchOpen } from '../src/github.js';
+import { GitHubRepo } from '../src/github.js';
 import { Detector } from '../src/rules/detector.js';
 
 const [slug, kindArg = 'pr', maxArg = '500'] = process.argv.slice(2);
@@ -20,7 +20,7 @@ const token = process.env.GITHUB_TOKEN || execSync('gh auth token', { encoding: 
 const config = { ...defaultConfig(), maxItems: Number(maxArg) };
 
 const t0 = Date.now();
-const pool = await fetchOpen(getOctokit(token), { owner, repo }, kind, config.maxItems);
+const pool = await new GitHubRepo(getOctokit(token), { owner, repo }).fetchOpen(kind, config.maxItems);
 const t1 = Date.now();
 const d = new Detector(pool, config);
 const shortlisted = pool.reduce((n, t) => n + d.candidates(t).length, 0);

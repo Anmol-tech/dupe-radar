@@ -5,14 +5,18 @@ on:
   pull_request:
 permissions:
   contents: read
+concurrency:
+  group: ci-${{ github.ref }}
+  cancel-in-progress: true
 jobs:
   test:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: actions/checkout@v4
       - uses: actions/setup-node@v4
         with:
-          node-version: 22
+          node-version: 24 # the action's runtime (action.yml: node24)
           cache: npm
       - run: npm ci
       - run: npm run typecheck
@@ -20,3 +24,31 @@ jobs:
       - run: npm run build
       - name: dist/ must be committed and up to date
         run: git diff --exit-code -- dist/ || (echo "::error::Run 'npm run build' and commit dist/"; exit 1)
+      - name: No known vulnerabilities in what ships
+        run: npm audit --omit=dev --audit-level=moderate
+
+  # Runs the committed action itself on this repo, read-only (dry-run, rules only), so a broken
+  # bundle or action.yml fails here instead of in someone else's repo.
+  self-test:
+    needs: test
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    permissions:
+      contents: read
+      issues: read
+      pull-requests: read
+      actions: read
+    steps:
+      - uses: actions/checkout@v4
+      - id: radar
+        uses: ./
+        with:
+          mode: dry-run
+      - name: Outputs are set
+        env:
+          COUNT: ${{ steps.radar.outputs.count }}
+          MATCHES: ${{ steps.radar.outputs.matches }}
+        run: |
+          test -n "$COUNT" || { echo "::error::count output missing"; exit 1; }
+          echo "$MATCHES" | node -e "JSON.parse(require('fs').readFileSync(0,'utf8'))"
+          echo "count=$COUNT"

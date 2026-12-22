@@ -46,7 +46,7 @@ export async function replay(items: Item[], config: Config, judge: Judge | null,
   const detector = new Detector(items, config);
   const sorted = [...items].sort((a, b) => t(a.createdAt) - t(b.createdAt));
   const targets = sorted.filter((it) => t(it.createdAt) >= opts.from.getTime() && t(it.createdAt) < opts.to.getTime());
-  const budget = new Budget(judge ? Number.MAX_SAFE_INTEGER : 0);
+  const budget = new Budget(judge ? Number.MAX_SAFE_INTEGER : 0, Number.POSITIVE_INFINITY);
   const quiet = { info: () => {}, warning: () => {} };
   const flags: Flag[] = [];
   const shortlisted: ReplayResult['shortlisted'] = [];

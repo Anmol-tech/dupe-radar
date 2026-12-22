@@ -252,6 +252,12 @@ export function explainSignals(c: Candidate): string {
   return `${capitalize(parts)}${c.penalties.length ? `, ${c.penalties.join(', ')}` : ''}.`;
 }
 
+/** Whether `login` is in the skip list (compared case-insensitively and with or without "[bot]"). */
+export function isSkippedAuthor(skipAuthors: string[], login: string): boolean {
+  const b = botless(login);
+  return skipAuthors.some((s) => botless(s) === b);
+}
+
 /** GitHub's GraphQL API drops the "[bot]" suffix (github-actions[bot] -> github-actions), REST keeps it: compare without it. */
 function botless(login: string): string {
   return login.toLowerCase().replace(/\[bot\]$/, '');

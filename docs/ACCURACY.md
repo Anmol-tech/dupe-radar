@@ -381,6 +381,7 @@ Two more human-labelled pairs (one in pytorch, one in openclaw) were left out of
 - **Rust and Homebrew had no catchable pairs,** so they contribute noise numbers only.
 - **The windows are short** (7 days for openclaw, 3 days for freefall).
 - **Issue numbers rest on 42 catchable pairs**, and 8 of them are one pytorch umbrella issue.
+- **Model outages are not part of the test.** None of the 171 runs had a failed model call. In production, a pair the model can't judge falls back to the rules at the rules-only bar (0.85), so during an outage Dupe Radar behaves like the "Rules only (0.85)" rows.
 - **Not yet included:** a PRism baseline.
 
 ## Next steps

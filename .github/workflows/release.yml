@@ -1,0 +1,31 @@
+name: release
+# When a release such as v1.2.3 is published, move the major tag (v1) to it,
+# so workflows using Anmol-tech/dupe-radar@v1 get compatible updates.
+on:
+  release:
+    types: [published]
+permissions:
+  contents: write
+jobs:
+  major-tag:
+    if: ${{ !github.event.release.prerelease }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          fetch-depth: 0
+      - name: Move the major tag
+        env:
+          TAG: ${{ github.event.release.tag_name }}
+        run: |
+          if ! [[ "$TAG" =~ ^v([0-9]+)\.[0-9]+\.[0-9]+$ ]]; then
+            echo "::notice::$TAG is not vX.Y.Z; leaving the major tag alone."
+            exit 0
+          fi
+          MAJOR="v${BASH_REMATCH[1]}"
+          git config user.name "github-actions[bot]"
+          git config user.email "41898282+github-actions[bot]@users.noreply.github.com"
+          git tag -fa "$MAJOR" -m "$MAJOR -> $TAG" "$TAG^{commit}"
+          git push origin "refs/tags/$MAJOR" --force
+          echo "::notice::$MAJOR now points to $TAG"

@@ -32,14 +32,17 @@ permissions:
   contents: read
   pull-requests: write
   issues: write
+  actions: read # lets each scheduled run pick up where the last successful one left off
 
+# One run at a time per PR/issue (a newer event replaces an older run); scheduled runs queue.
 concurrency:
-  group: dupe-radar-${{ github.event.pull_request.number || github.event.issue.number || github.run_id }}
-  cancel-in-progress: true
+  group: dupe-radar-${{ github.event.pull_request.number || github.event.issue.number || github.event_name }}
+  cancel-in-progress: ${{ github.event_name != 'schedule' }}
 
 jobs:
   dupe-radar:
     runs-on: ubuntu-latest
+    timeout-minutes: 10
     steps:
       - uses: Anmol-tech/dupe-radar@v1
         with:
@@ -50,7 +53,7 @@ jobs:
 
 That's the setup that scored best in the [accuracy report](docs/ACCURACY.md), and it costs nothing. To run **rules only**, with no key and no AI, delete the three `with:` lines under `provider`.
 
-> **Why `pull_request` plus a schedule?** On public repos GitHub now blocks `pull_request_target` by default, and `pull_request` runs for PRs from forks get a read-only token and no secrets. So Dupe Radar checks PRs from your own branches straight away, and a scheduled run every 15 minutes checks new PRs from forks with your repo's normal permissions. Issues are checked straight away either way. Dupe Radar never checks out or runs PR code; it only reads titles, descriptions, linked issues and file names through the API.
+> **Why `pull_request` plus a schedule?** On public repos GitHub now blocks `pull_request_target` by default, and `pull_request` runs for PRs from forks get a read-only token and no secrets. So Dupe Radar checks PRs from your own branches straight away, and a scheduled run checks new PRs from forks with your repo's normal permissions. GitHub often runs schedules late (on a quiet test repo, every few hours instead of every 15 minutes), so each run catches up from the last successful one rather than trusting the clock. Issues are checked straight away either way. Dupe Radar never checks out or runs PR code; it only reads titles, descriptions, linked issues and file names through the API.
 >
 > If you have an Actions policy that allows `pull_request_target`, you can use it instead of `pull_request` and drop the schedule: forks are then checked straight away too.
 
@@ -115,7 +118,7 @@ The model only answers the question. The code then decides: Dupe Radar acts only
 |---|---|
 | An issue is opened, reopened or edited | Compares it with **older** open issues. If confident, leaves (or updates) **one** comment, and/or adds a label. |
 | A PR from a branch in the repo is opened, reopened, edited or pushed to | The same, compared with older open PRs. |
-| `schedule` (every 15 min) | Checks open PRs from forks with activity in the last `sweep-minutes` (default 30) that don't have a Dupe Radar comment yet. |
+| `schedule` (every 15 min) | Checks open PRs from forks with activity since the last successful scheduled run that don't have a Dupe Radar comment yet. GitHub often runs schedules late, so it never relies on the clock alone. Without `actions: read` it falls back to the last `sweep-minutes`. |
 | `workflow_dispatch` | Scans the whole open backlog and writes a table of likely duplicate pairs to the job summary. It comments only if `backlog-comment: true`. |
 | Anything else | Nothing. It is not a required check and never closes or merges. |
 
@@ -142,7 +145,7 @@ The model only answers the question. The code then decides: Dupe Radar acts only
 | `base-url` | per provider | API base URL override, e.g. your vLLM or Ollama host |
 | `max-model-calls` | `10` | Cost cap per run |
 | `backlog-comment` | `false` | Comment during backlog scans too |
-| `sweep-minutes` | `30` | On `schedule` runs, check fork PRs active in the last N minutes. Keep it a little above the cron interval. `0` makes `schedule` scan the backlog instead. |
+| `sweep-minutes` | `30` | On `schedule` runs, the window used when the last successful run can't be read (no `actions: read`) or on the first run. Keep it a little above the cron interval. `0` makes `schedule` scan the backlog instead. |
 
 Outputs: `count`, and `matches` (JSON).
 
@@ -165,8 +168,38 @@ PR and issue text is written by strangers, so Dupe Radar treats it as untrusted:
 - It only ever **comments or labels**. Nothing a PR or issue says can make it close, merge or run anything.
 - Text it didn't produce itself is cleaned before it's posted: @mentions are broken, and HTML and links are removed.
 - The model sees only metadata (never code). The untrusted text is passed as JSON inside a tag with a random name for each call, and the model is told to treat it as data only.
-- The model can only return `{verdict, confidence, reason}`. Extra keys, unknown verdicts or a confidence outside 0–1 are rejected, and the rules verdict is used instead. The reason is cut to one short line, with links, mentions, control characters and `::` workflow commands removed.
+- The model can only return `{verdict, confidence, reason}`. Extra keys, unknown verdicts or a confidence outside 0–1 are rejected, and the rules verdict is used instead (at the rules-only bar, see below). The reason is cut to one short line, with links, mentions, control characters and `::` workflow commands removed.
 - The model never triggers anything itself: the code decides based on the verdict and your threshold.
+
+## Reliability
+
+Dupe Radar is built to fail quietly and safely, never noisily:
+
+| If… | Dupe Radar… |
+|---|---|
+| The model is down, rate-limited or out of credits | Retries once, then uses the rules verdict for that pair, but only at the **rules-only bar (0.85)**, so an outage never makes it act on weaker evidence than it would with no model. After 2 failures in a row it stops calling the model for the rest of the run. |
+| The API key is wrong or the model name doesn't exist | Fails the run with the provider's message, so you notice and fix the setup. |
+| GitHub returns a server error or rate limit | Retries server and network errors 3 times with backoff, waits out rate limits (up to 2 minutes), and splits heavy queries into smaller pages. If GitHub is still failing, the run fails with a message and can be re-run. |
+| Two runs for the same item overlap | Keeps one comment: the workflow's `concurrency` group runs them one at a time, and if two comments slip through anyway, the extra one is deleted. |
+| The PR comes from a fork, or a bot opened it | Exits straight away, before it needs a secret or makes an API call, so those runs never fail for lack of a key. |
+| GitHub runs the schedule late or skips a run | With `actions: read`, the next run checks everything since the last *successful* run (up to 7 days back), so no PR from a fork is missed. |
+| The workflow lacks write permission | Fails with the exact `permissions:` block to add. |
+| An item was deleted or transferred before the run | Does nothing. |
+
+**Limits on the free model.** OpenRouter caps how many requests an account can send to free models per minute and per day. On a busy repo the cap can run out; Dupe Radar then falls back to the rules as described above. `max-model-calls` (default 10 per run) keeps usage predictable. If you see "using rules only" warnings often, use a paid decision model (about $0.00002 per pair) or raise your OpenRouter limits.
+
+**Versions.** `@v1` follows compatible releases. To pin exactly, use a release tag such as `@v1.0.0` or a full commit SHA.
+
+### Troubleshooting
+
+| Message | Fix |
+|---|---|
+| `Resource not accessible by integration` | Add the `permissions:` block from the quick start. |
+| `Provider "…" needs an API key` | Add the repository secret (for example `OPENROUTER_API_KEY`) and pass it as `api-key`. |
+| `HTTP 401`, `403` or `404` from the provider | The key is wrong or revoked, or the model name doesn't exist. |
+| `The decision model failed 2 times in a row; using rules only` | The model was unreachable or rate-limited for this run. Nothing to do unless it happens often (see the free-model limits above). |
+| `Add actions: read to the workflow's permissions` | The schedule works without it, but a late run can then miss PRs from forks. |
+| No comments on PRs from forks | The workflow file must be on the default branch for `schedule` to run, and GitHub turns off schedules in repos with no activity for 60 days. |
 
 ## Accuracy
 
