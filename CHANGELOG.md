@@ -2,9 +2,9 @@
 
 All notable changes are listed here. Versions follow [Semantic Versioning](https://semver.org): `@v1` always points to the latest `1.x.y`.
 
-## 1.0.0
+## 1.0.0 (2026-12-22)
 
-First release. See the [release notes](docs/releases/v1.0.0.md).
+First release, on the [GitHub Marketplace](https://github.com/marketplace/actions/dupe-radar). See the [release notes](docs/releases/v1.0.0.md).
 
 - Rules shortlist (linked issues, titles, descriptions, changed files) and an optional decision model, with OpenRouter Decisions, OpenAI-compatible servers, Anthropic, Gemini and Ollama.
 - Triggers: `pull_request`, `issues`, a scheduled sweep for PRs from forks, and a backlog scan on `workflow_dispatch`.

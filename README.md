@@ -1,5 +1,10 @@
 # Dupe Radar
 
+[![GitHub Marketplace](https://img.shields.io/badge/Marketplace-Dupe%20Radar-purple?logo=github)](https://github.com/marketplace/actions/dupe-radar)
+[![Release](https://img.shields.io/github/v/release/Anmol-tech/dupe-radar)](https://github.com/Anmol-tech/dupe-radar/releases)
+[![CI](https://github.com/Anmol-tech/dupe-radar/actions/workflows/ci.yml/badge.svg)](https://github.com/Anmol-tech/dupe-radar/actions/workflows/ci.yml)
+[![License: MIT](https://img.shields.io/badge/License-MIT-blue.svg)](LICENSE)
+
 > *Haven't I seen this PR before?*
 
 A GitHub Action that flags **duplicate pull requests and issues** in busy repositories.
